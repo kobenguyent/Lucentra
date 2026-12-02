@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: Build, Test & Verify Bundle (macOS)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Print Swift & Xcode environment
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Run unit & rendering pipeline tests
+        run: swift test --parallel
+
+      - name: Verify release build & ad-hoc .app packaging
+        run: |
+          chmod +x scripts/package-app.sh
+          ./scripts/package-app.sh \
+            --version "0.0.0-ci" \
+            --build-number "${{ github.run_number }}" \
+            --github-repo "${{ github.repository }}" \
+            --arch native
+          codesign --verify --deep --strict build/Lucentra.app
+          ls -lh build/

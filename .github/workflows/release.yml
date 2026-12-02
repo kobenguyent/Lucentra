@@ -1,0 +1,195 @@
+name: Auto Release macOS App
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump strategy (ignored if explicit_version is set)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+      explicit_version:
+        description: "Optional explicit semantic version (e.g. 1.2.0)"
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan-release:
+    name: Compute Semantic Version
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      build_number: ${{ steps.plan.outputs.build_number }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      create_tag: ${{ steps.plan.outputs.create_tag }}
+    steps:
+      - name: Checkout full git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next release tag
+        id: plan
+        run: |
+          chmod +x scripts/next-version.sh
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#v}"
+            BUILD_NUM="$(git rev-list --count HEAD)"
+            PRE="false"
+            if [[ "$VER" == *"-"* ]]; then PRE="true"; fi
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "build_number=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=${PRE}" >> "$GITHUB_OUTPUT"
+            echo "create_tag=false" >> "$GITHUB_OUTPUT"
+          else
+            ARGS=()
+            if [[ -n "${{ inputs.explicit_version }}" ]]; then
+              ARGS+=(--version "${{ inputs.explicit_version }}")
+            else
+              ARGS+=(--bump "${{ inputs.bump || 'auto' }}")
+            fi
+            eval "$(./scripts/next-version.sh "${ARGS[@]}")"
+            echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+            echo "version=${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
+            echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+            echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=${{ inputs.prerelease || false }}" >> "$GITHUB_OUTPUT"
+            echo "create_tag=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-publish:
+    name: Build Universal macOS Artifacts & Publish Release
+    needs: plan-release
+    if: needs.plan-release.outputs.should_release == 'true'
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run full test suite
+        run: swift test --parallel
+
+      - name: Optional Developer ID certificate import (when secrets configured)
+        if: ${{ secrets.MACOS_CERT_P12_BASE64 != '' && secrets.MACOS_CERT_PASSWORD != '' }}
+        env:
+          CERT_B64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          CERT_PWD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/lucentra-signing.keychain-db"
+          CERT_PATH="$RUNNER_TEMP/certificate.p12"
+          echo "$CERT_B64" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$CERT_PWD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+          if [[ -n "$IDENTITY" ]]; then
+            echo "CODESIGN_IDENTITY=${IDENTITY}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Package Universal Lucentra.app, ZIP, DMG & SHA256SUMS
+        run: |
+          chmod +x scripts/package-app.sh
+          ./scripts/package-app.sh \
+            --version "${{ needs.plan-release.outputs.version }}" \
+            --build-number "${{ needs.plan-release.outputs.build_number }}" \
+            --github-repo "${{ github.repository }}" \
+            --arch universal
+          ls -lh build/
+          cat build/SHA256SUMS.txt
+
+      - name: Generate Release Notes
+        run: |
+          chmod +x scripts/next-version.sh
+          VERSION="${{ needs.plan-release.outputs.version }}"
+          TAG="${{ needs.plan-release.outputs.tag }}"
+          {
+            echo "# Lucentra Studio ${TAG}"
+            echo ""
+            ./scripts/next-version.sh --notes
+            echo "## Downloads (macOS 14+ Universal — Apple Silicon & Intel)"
+            echo ""
+            echo "- **\`Lucentra-v${VERSION}-macos-universal.dmg\`** — Drag-and-drop installer for \`/Applications\`."
+            echo "- **\`Lucentra-v${VERSION}-macos-universal.zip\`** — Archive used by Lucentra's built-in **Auto-Updater**."
+            echo "- **\`SHA256SUMS.txt\`** — Cryptographic checksums verified automatically before self-updates."
+            echo ""
+            echo "### Unsigned / Ad-Hoc Build Gatekeeper Note"
+            echo "If macOS says the app cannot be verified (when built without a paid Apple Developer account), run once in Terminal after moving to \`/Applications\`:"
+            echo '```bash'
+            echo 'xattr -cr /Applications/Lucentra.app'
+            echo '```'
+            echo ""
+            echo "### SHA-256 Checksums"
+            echo '```text'
+            cat build/SHA256SUMS.txt
+            echo '```'
+          } > build/RELEASE_NOTES.md
+
+      - name: Create & push git tag (auto-release on main / workflow_dispatch)
+        if: needs.plan-release.outputs.create_tag == 'true'
+        run: |
+          TAG="${{ needs.plan-release.outputs.tag }}"
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release ${TAG}"
+            git push origin "$TAG"
+          fi
+
+      - name: Publish GitHub Release with Artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.plan-release.outputs.tag }}"
+          VER="${{ needs.plan-release.outputs.version }}"
+          PRE_FLAG=""
+          if [[ "${{ needs.plan-release.outputs.prerelease }}" == "true" ]]; then
+            PRE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "build/Lucentra-v${VER}-macos-universal.zip" \
+              "build/Lucentra-v${VER}-macos-universal.dmg" \
+              "build/SHA256SUMS.txt" \
+              --clobber
+            gh release edit "$TAG" --notes-file build/RELEASE_NOTES.md
+          else
+            gh release create "$TAG" \
+              "build/Lucentra-v${VER}-macos-universal.zip" \
+              "build/Lucentra-v${VER}-macos-universal.dmg" \
+              "build/SHA256SUMS.txt" \
+              --title "Lucentra Studio ${TAG}" \
+              --notes-file build/RELEASE_NOTES.md \
+              $PRE_FLAG
+          fi

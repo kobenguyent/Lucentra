@@ -38,11 +38,25 @@ COMMIT_COUNT="$(git rev-list --count "$RANGE" 2>/dev/null || echo 0)"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
 if [[ "$PRINT_NOTES" == "true" ]]; then
+  NOTES_RANGE="$RANGE"
+  if [[ -n "$PREV_TAG" ]]; then
+    HEAD_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+    TAG_SHA="$(git rev-parse "${PREV_TAG}^{commit}" 2>/dev/null || true)"
+    if [[ -n "$HEAD_SHA" && "$HEAD_SHA" == "$TAG_SHA" ]]; then
+      OLDER_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | sed -n '2p' || true)"
+      if [[ -n "$OLDER_TAG" ]]; then
+        NOTES_RANGE="${OLDER_TAG}..HEAD"
+      else
+        NOTES_RANGE="HEAD"
+      fi
+    fi
+  fi
+
   echo "## What's Changed"
   echo ""
-  FEATURES="$(git log "$RANGE" --pretty=format:'- %s (%h)' --grep='^feat' --extended-regexp 2>/dev/null || true)"
-  FIXES="$(git log "$RANGE" --pretty=format:'- %s (%h)' --grep='^fix' --extended-regexp 2>/dev/null || true)"
-  OTHER="$(git log "$RANGE" --pretty=format:'- %s (%h)' --invert-grep --grep='^(feat|fix|chore\(release\))' --extended-regexp 2>/dev/null || true)"
+  FEATURES="$(git log "$NOTES_RANGE" --pretty=format:'- %s (%h)' --grep='^feat' --extended-regexp 2>/dev/null || true)"
+  FIXES="$(git log "$NOTES_RANGE" --pretty=format:'- %s (%h)' --grep='^fix' --extended-regexp 2>/dev/null || true)"
+  OTHER="$(git log "$NOTES_RANGE" --pretty=format:'- %s (%h)' --invert-grep --grep='^(feat|fix|chore\(release\))' --extended-regexp 2>/dev/null || true)"
 
   if [[ -n "$FEATURES" ]]; then
     echo "### ✨ New Features"

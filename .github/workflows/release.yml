@@ -54,6 +54,10 @@ jobs:
 
       - name: Compute next release tag
         id: plan
+        env:
+          INPUT_EXPLICIT_VERSION: ${{ inputs.explicit_version }}
+          INPUT_BUMP: ${{ inputs.bump || 'auto' }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease || false }}
         run: |
           chmod +x scripts/next-version.sh
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
@@ -70,17 +74,17 @@ jobs:
             echo "create_tag=false" >> "$GITHUB_OUTPUT"
           else
             ARGS=()
-            if [[ -n "${{ inputs.explicit_version }}" ]]; then
-              ARGS+=(--version "${{ inputs.explicit_version }}")
+            if [[ -n "${INPUT_EXPLICIT_VERSION}" ]]; then
+              ARGS+=(--version "${INPUT_EXPLICIT_VERSION}")
             else
-              ARGS+=(--bump "${{ inputs.bump || 'auto' }}")
+              ARGS+=(--bump "${INPUT_BUMP}")
             fi
             eval "$(./scripts/next-version.sh "${ARGS[@]}")"
             echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
             echo "version=${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
             echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
             echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
-            echo "prerelease=${{ inputs.prerelease || false }}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=${INPUT_PRERELEASE}" >> "$GITHUB_OUTPUT"
             echo "create_tag=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
           fi
 
@@ -99,11 +103,14 @@ jobs:
         run: swift test --parallel
 
       - name: Optional Developer ID certificate import (when secrets configured)
-        if: ${{ secrets.MACOS_CERT_P12_BASE64 != '' && secrets.MACOS_CERT_PASSWORD != '' }}
         env:
           CERT_B64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           CERT_PWD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
+          if [[ -z "${CERT_B64:-}" || -z "${CERT_PWD:-}" ]]; then
+            echo "==> No Developer ID certificate secrets configured; proceeding with ad-hoc signing."
+            exit 0
+          fi
           KEYCHAIN_PATH="$RUNNER_TEMP/lucentra-signing.keychain-db"
           CERT_PATH="$RUNNER_TEMP/certificate.p12"
           echo "$CERT_B64" | base64 --decode > "$CERT_PATH"
@@ -111,6 +118,7 @@ jobs:
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
           security import "$CERT_PATH" -P "$CERT_PWD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "ci-temp-pass" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
           IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
           if [[ -n "$IDENTITY" ]]; then

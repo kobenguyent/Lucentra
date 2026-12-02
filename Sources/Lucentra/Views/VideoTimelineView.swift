@@ -53,13 +53,21 @@ public struct VideoTimelineView: View {
                     .help("Fast Forward Shuttle (L)")
                 }
 
-                // Live Timecode Readout
-                Text("\(StudioViewModel.formatTimecode(vm.currentTime)) / \(StudioViewModel.formatTimecode(vm.totalDuration))")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
+                // Live Timecode & Frame # Readout
+                HStack(spacing: 6) {
+                    Text("\(StudioViewModel.formatTimecode(vm.currentTime)) / \(StudioViewModel.formatTimecode(vm.totalDuration))")
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.primary)
+                    Text("F#\(vm.currentFrameNumber)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.cyan)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.cyan.opacity(0.18), in: Capsule())
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
 
                 Divider().frame(height: 18)
 
@@ -106,6 +114,17 @@ public struct VideoTimelineView: View {
                 }
 
                 Spacer()
+
+                Button {
+                    vm.addRegionEdit(effect: .gaussianBlur, singleFrameOnly: true)
+                } label: {
+                    Label("Blur Frame", systemImage: "viewfinder")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.cyan)
+                .controlSize(.small)
+                .help("Add a Blur / Edit Region strictly on this single stopped frame (⇧⌘R)")
 
                 Button {
                     vm.appendMovieClipPanel()
@@ -223,6 +242,30 @@ public struct VideoTimelineView: View {
                             .padding(.bottom, 2)
                         }
                         .allowsHitTesting(false)
+                    }
+
+                    // Frame-Specific Region Edit Keyframe Markers on Timeline
+                    ForEach(vm.settings.regionEdits) { region in
+                        if let anchor = region.scope.anchorTimeSeconds {
+                            let mx = CGFloat(min(1.0, max(0.0, anchor / totalDur))) * width
+                            let isSelected = vm.selectedRegionID == region.id
+                            Button {
+                                vm.jumpToRegionFrame(region)
+                            } label: {
+                                Rectangle()
+                                    .fill(isSelected ? Color.white : Color.cyan)
+                                    .frame(width: 8, height: 8)
+                                    .rotationEffect(.degrees(45))
+                                    .overlay(
+                                        Rectangle()
+                                            .stroke(Color.black.opacity(0.7), lineWidth: 1)
+                                            .rotationEffect(.degrees(45))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: mx - 4, y: -22)
+                            .help("Jump to \(region.name) (\(region.scope.shortLabel))")
+                        }
                     }
 
                     // Playhead Indicator Needle

@@ -9,6 +9,7 @@ import LucentraCore
 public enum StudioToolMode: String, CaseIterable, Identifiable {
     case select = "Inspect"
     case crop = "Crop"
+    case region = "Region"
     case draw = "Draw"
     case text = "Text"
 
@@ -18,6 +19,7 @@ public enum StudioToolMode: String, CaseIterable, Identifiable {
         switch self {
         case .select: return "cursorarrow"
         case .crop: return "crop"
+        case .region: return "viewfinder"
         case .draw: return "pencil.tip.crop.circle"
         case .text: return "textformat"
         }
@@ -80,12 +82,14 @@ public final class StudioViewModel: ObservableObject {
     @Published public var zoomScale: Double = 1.0
     @Published public var showHistogramOverlay: Bool = false
 
-    // Drawing & Text interaction state
-    @Published public var brushStyle: BrushStyle = .pen
+    // Drawing, Region Mask & Text interaction state
+    @Published public var brushStyle: BrushStyle = .blurBrush
     @Published public var brushColor: RGBAColor = .crimson
-    @Published public var brushWidthRatio: Double = 0.012
+    @Published public var brushWidthRatio: Double = 0.016
     @Published public var brushOpacity: Double = 0.95
+    @Published public var brushOnlyCurrentFrame: Bool = true
     @Published public var activeDrawingStroke: DrawingStroke?
+    @Published public var selectedRegionID: UUID?
     @Published public var selectedTextOverlayID: UUID?
 
     // Video Player & Timeline state
@@ -437,6 +441,111 @@ public final class StudioViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Frame-Specific Region Edits (Blur, Mosaic, Local Color/Light, Redact)
+
+    public var videoFrameRate: Double {
+        max(1.0, metadata?.frameRate ?? 30.0)
+    }
+
+    public var currentFrameNumber: Int {
+        max(0, Int(floor(max(0, currentTime) * videoFrameRate + 1e-4)))
+    }
+
+    public var snappedCurrentFrameTime: Double {
+        FrameTimeScope.snapToFrameTime(currentTime, frameRate: videoFrameRate)
+    }
+
+    public var visibleRegionEditsAtPlayhead: [RegionEditLayer] {
+        let time: Double? = (mediaKind == .movie) ? currentTime : nil
+        return settings.regionEdits.filter { $0.isVisible(at: time) }
+    }
+
+    public func addRegionEdit(
+        effect: RegionEditEffect = .gaussianBlur,
+        rect: NormalizedRect? = nil,
+        singleFrameOnly: Bool = true
+    ) {
+        let scope: FrameTimeScope
+        let name: String
+        if mediaKind == .movie {
+            stopPlayback()
+            let snapped = snappedCurrentFrameTime
+            seek(to: snapped)
+            if singleFrameOnly {
+                scope = .singleFrame(timeSeconds: snapped, frameRate: videoFrameRate)
+                let frameNum = max(0, Int((snapped * videoFrameRate).rounded()))
+                name = "\(effect.rawValue) · Frame #\(frameNum)"
+            } else {
+                scope = .allFrames
+                name = "\(effect.rawValue) · All Frames"
+            }
+        } else {
+            scope = .allFrames
+            name = "\(effect.rawValue) Region"
+        }
+
+        let region = RegionEditLayer(
+            name: name,
+            rect: rect ?? NormalizedRect(x: 0.30, y: 0.30, width: 0.38, height: 0.32),
+            shape: .rectangle,
+            feather: 0.05,
+            effect: effect,
+            blurRadius: 26.0,
+            mosaicScale: 18.0,
+            scope: scope
+        )
+
+        updateSettings("Add \(name)", coalesce: false) { s in
+            s.regionEdits.append(region)
+        }
+        selectedRegionID = region.id
+        activeTool = .region
+        activeInspectorTab = .layers
+        if case .singleFrame = scope {
+            showToast("Added \(effect.rawValue) on \(scope.shortLabel) only")
+        } else {
+            showToast("Added \(name)")
+        }
+    }
+
+    public func removeRegionEdit(id: UUID) {
+        updateSettings("Delete Region Edit", coalesce: false) { s in
+            s.regionEdits.removeAll(where: { $0.id == id })
+        }
+        if selectedRegionID == id {
+            selectedRegionID = settings.regionEdits.first?.id
+        }
+    }
+
+    public func duplicateRegionToCurrentFrame(id: UUID) {
+        guard mediaKind == .movie,
+              let source = settings.regionEdits.first(where: { $0.id == id }) else { return }
+        stopPlayback()
+        let snapped = snappedCurrentFrameTime
+        seek(to: snapped)
+        let frameNum = max(0, Int((snapped * videoFrameRate).rounded()))
+        var copy = source
+        copy.id = UUID()
+        copy.scope = .singleFrame(timeSeconds: snapped, frameRate: videoFrameRate)
+        copy.name = "\(source.effect.rawValue) · Frame #\(frameNum)"
+
+        updateSettings("Copy Region to Frame #\(frameNum)", coalesce: false) { s in
+            s.regionEdits.append(copy)
+        }
+        selectedRegionID = copy.id
+        activeTool = .region
+        showToast("Copied region to Frame #\(frameNum)")
+    }
+
+    public func jumpToRegionFrame(_ region: RegionEditLayer) {
+        selectedRegionID = region.id
+        activeTool = .region
+        if mediaKind == .movie, let anchor = region.scope.anchorTimeSeconds {
+            stopPlayback()
+            seek(to: anchor)
+        }
+    }
+
     // MARK: - Overlays & Freehand Drawing
 
     public func addTextOverlay() {
@@ -463,12 +572,20 @@ public final class StudioViewModel: ObservableObject {
     }
 
     public func beginStroke(at point: NormalizedPoint) {
+        var strokeScope: FrameTimeScope? = nil
+        if mediaKind == .movie && brushOnlyCurrentFrame {
+            stopPlayback()
+            let snapped = snappedCurrentFrameTime
+            seek(to: snapped)
+            strokeScope = .singleFrame(timeSeconds: snapped, frameRate: videoFrameRate)
+        }
         activeDrawingStroke = DrawingStroke(
             style: brushStyle,
             color: brushColor,
             widthRatio: brushWidthRatio,
             opacity: brushOpacity,
-            points: [point]
+            points: [point],
+            timeScope: strokeScope
         )
     }
 
@@ -482,7 +599,8 @@ public final class StudioViewModel: ObservableObject {
             return
         }
         activeDrawingStroke = nil
-        updateSettings("Brush Stroke (\(stroke.style.rawValue))", coalesce: false) { s in
+        let scopeSuffix = stroke.timeScope.map { " (\($0.shortLabel))" } ?? ""
+        updateSettings("Brush Stroke (\(stroke.style.rawValue))\(scopeSuffix)", coalesce: false) { s in
             s.drawingStrokes.append(stroke)
         }
     }
@@ -567,9 +685,10 @@ public final class StudioViewModel: ObservableObject {
     public func stepFrame(forward: Bool) {
         guard mediaKind == .movie else { return }
         stopPlayback()
-        let fps = max(12, metadata?.frameRate ?? 30)
-        let delta = (forward ? 1.0 : -1.0) / fps
-        seek(to: currentTime + delta)
+        let fps = videoFrameRate
+        let nextFrame = max(0, currentFrameNumber + (forward ? 1 : -1))
+        let targetSec = min(max(0, totalDuration - (0.25 / fps)), Double(nextFrame) / fps)
+        seek(to: targetSec)
     }
 
     public func shuttleJ() {
@@ -953,7 +1072,8 @@ public final class StudioViewModel: ObservableObject {
                 self.totalDuration = built.durationSeconds
                 self.player.replaceCurrentItem(with: item)
 
-                let targetTime = min(max(0, resumeTime), max(0, built.durationSeconds - 0.02))
+                let endGuard = 0.25 / max(1.0, built.frameRate)
+                let targetTime = min(max(0, resumeTime), max(0, built.durationSeconds - endGuard))
                 await self.player.seek(
                     to: CMTime(seconds: targetTime, preferredTimescale: 600),
                     toleranceBefore: .zero,

@@ -67,9 +67,16 @@ public final class LucentraRenderEngine: @unchecked Sendable {
         // 5. Detail, Optics & Finishing
         image = applyDetailAndOptics(image, settings: settings)
 
-        // 6. Freehand Drawing & Mosaic Censor Strokes
-        if !settings.drawingStrokes.isEmpty {
-            image = applyDrawingStrokes(image, strokes: settings.drawingStrokes)
+        // 5b. Regional & Frame-Specific Edits (Blur, Mosaic, Local Color/Light, Solid Redact, Invert)
+        let visibleRegions = settings.regionEdits.filter { $0.isVisible(at: currentTimeSeconds) }
+        if !visibleRegions.isEmpty {
+            image = applyRegionEdits(image, regions: visibleRegions)
+        }
+
+        // 6. Freehand Drawing, Blur Brush & Mosaic Censor Strokes (respecting frame/time scope)
+        let visibleStrokes = settings.drawingStrokes.filter { $0.isVisible(at: currentTimeSeconds) }
+        if !visibleStrokes.isEmpty {
+            image = applyDrawingStrokes(image, strokes: visibleStrokes)
         }
 
         // 7. Text, Titles & Watermark Overlays
@@ -663,7 +670,147 @@ public final class LucentraRenderEngine: @unchecked Sendable {
         return img
     }
 
-    // MARK: - Stage 6: Freehand Drawing & Mosaic Censor Strokes
+    // MARK: - Stage 5b: Frame-Specific & Regional Edits (Blur, Mosaic, Local Color, Redact)
+
+    private func applyRegionEdits(_ input: CIImage, regions: [RegionEditLayer]) -> CIImage {
+        let extent = input.extent.integral
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        guard width > 0, height > 0 else { return input }
+
+        var result = input
+
+        for region in regions {
+            guard region.opacity > 0.005 else { continue }
+            guard let mask = makeRegionMask(region: region, targetExtent: extent) else { continue }
+
+            let modified: CIImage
+            switch region.effect {
+            case .gaussianBlur:
+                modified = result
+                    .clampedToExtent()
+                    .applyingGaussianBlur(sigma: max(1.0, region.blurRadius))
+                    .cropped(to: extent)
+
+            case .pixelateMosaic:
+                let pix = CIFilter.pixellate()
+                pix.inputImage = result
+                pix.scale = Float(max(4.0, region.mosaicScale))
+                modified = pix.outputImage?.cropped(to: extent) ?? result
+
+            case .colorAdjust:
+                var local = result
+                if abs(region.exposure) > 0.001 {
+                    let exp = CIFilter.exposureAdjust()
+                    exp.inputImage = local
+                    exp.ev = Float(region.exposure)
+                    local = exp.outputImage ?? local
+                }
+                if abs(region.brightness) > 0.001 || abs(region.contrast - 1.0) > 0.001 || abs(region.saturation - 1.0) > 0.001 {
+                    let cc = CIFilter.colorControls()
+                    cc.inputImage = local
+                    cc.brightness = Float(region.brightness)
+                    cc.contrast = Float(region.contrast)
+                    cc.saturation = Float(region.saturation)
+                    local = cc.outputImage ?? local
+                }
+                if abs(region.temperature - 6500.0) > 5.0 {
+                    let wb = CIFilter.temperatureAndTint()
+                    wb.inputImage = local
+                    wb.neutral = CIVector(x: CGFloat(region.temperature), y: 0)
+                    wb.targetNeutral = CIVector(x: 6500.0, y: 0)
+                    local = wb.outputImage ?? local
+                }
+                modified = local.cropped(to: extent)
+
+            case .solidRedact:
+                let c = region.redactColor
+                modified = CIImage(color: CIColor(red: c.red, green: c.green, blue: c.blue, alpha: c.alpha))
+                    .cropped(to: extent)
+
+            case .invert:
+                let inv = CIFilter.colorInvert()
+                inv.inputImage = result
+                modified = inv.outputImage?.cropped(to: extent) ?? result
+            }
+
+            let blend = CIFilter.blendWithMask()
+            blend.inputImage = modified
+            blend.backgroundImage = result
+            blend.maskImage = mask
+            result = blend.outputImage?.cropped(to: extent) ?? result
+        }
+
+        return result
+    }
+
+    private func makeRegionMask(region: RegionEditLayer, targetExtent: CGRect) -> CIImage? {
+        let maxMaskEdge: CGFloat = 960
+        let longest = max(targetExtent.width, targetExtent.height)
+        let scale = min(1.0, maxMaskEdge / max(1, longest))
+        let mw = max(16, Int((targetExtent.width * scale).rounded()))
+        let mh = max(16, Int((targetExtent.height * scale).rounded()))
+
+        guard let ctx = CGContext(
+            data: nil,
+            width: mw,
+            height: mh,
+            bitsPerComponent: 8,
+            bytesPerRow: mw * 4,
+            space: srgbColorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        // Black background = untouched outside region
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: mw, height: mh))
+
+        // White region (flip Y from top-left UI normalized rect to bottom-left CoreGraphics coords)
+        let r = region.rect.clamped()
+        let rect = CGRect(
+            x: CGFloat(r.x) * CGFloat(mw),
+            y: CGFloat(1.0 - r.y - r.height) * CGFloat(mh),
+            width: max(2, CGFloat(r.width) * CGFloat(mw)),
+            height: max(2, CGFloat(r.height) * CGFloat(mh))
+        )
+
+        let intensity = CGFloat(max(0, min(1, region.opacity)))
+        ctx.setFillColor(CGColor(srgbRed: intensity, green: intensity, blue: intensity, alpha: 1))
+        switch region.shape {
+        case .rectangle:
+            ctx.fill(rect)
+        case .ellipse:
+            ctx.fillEllipse(in: rect)
+        }
+
+        guard let cg = ctx.makeImage() else { return nil }
+        var mask = CIImage(cgImage: cg)
+
+        if region.feather > 0.002 {
+            let featherSigma = Double(region.feather) * Double(min(rect.width, rect.height)) * 0.45
+            if featherSigma > 0.4 {
+                mask = mask
+                    .clampedToExtent()
+                    .applyingGaussianBlur(sigma: featherSigma)
+                    .cropped(to: CGRect(x: 0, y: 0, width: mw, height: mh))
+            }
+        }
+
+        if CGFloat(mw) != targetExtent.width || CGFloat(mh) != targetExtent.height {
+            let sx = targetExtent.width / CGFloat(mw)
+            let sy = targetExtent.height / CGFloat(mh)
+            mask = mask
+                .transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+                .transformed(by: CGAffineTransform(translationX: targetExtent.origin.x, y: targetExtent.origin.y))
+                .cropped(to: targetExtent)
+        } else if targetExtent.origin != .zero {
+            mask = mask.transformed(by: CGAffineTransform(translationX: targetExtent.origin.x, y: targetExtent.origin.y))
+        }
+
+        return mask
+    }
+
+    // MARK: - Stage 6: Freehand Drawing, Blur Brush & Mosaic Censor Strokes
 
     private func applyDrawingStrokes(_ input: CIImage, strokes: [DrawingStroke]) -> CIImage {
         let extent = input.extent.integral
@@ -673,7 +820,21 @@ public final class LucentraRenderEngine: @unchecked Sendable {
 
         var result = input
 
-        // 1. Handle Mosaic Censor strokes using CIPixellate + Mask
+        // 1. Handle Blur Brush strokes using Gaussian Blur + Mask
+        let blurStrokes = strokes.filter { $0.style == .blurBrush && !$0.points.isEmpty }
+        if !blurStrokes.isEmpty, let maskImg = rasterizeStrokeMask(width: width, height: height, strokes: blurStrokes) {
+            let blurred = result
+                .clampedToExtent()
+                .applyingGaussianBlur(sigma: max(12.0, Double(min(extent.width, extent.height)) * 0.02))
+                .cropped(to: extent)
+            let blend = CIFilter.blendWithMask()
+            blend.inputImage = blurred
+            blend.backgroundImage = result
+            blend.maskImage = maskImg
+            result = blend.outputImage?.cropped(to: extent) ?? result
+        }
+
+        // 2. Handle Mosaic Censor strokes using CIPixellate + Mask
         let mosaicStrokes = strokes.filter { $0.style == .mosaicCensor && !$0.points.isEmpty }
         if !mosaicStrokes.isEmpty, let maskImg = rasterizeStrokeMask(width: width, height: height, strokes: mosaicStrokes) {
             let pix = CIFilter.pixellate()
@@ -688,8 +849,8 @@ public final class LucentraRenderEngine: @unchecked Sendable {
             }
         }
 
-        // 2. Handle Pen & Highlighter strokes
-        let paintStrokes = strokes.filter { $0.style != .mosaicCensor && !$0.points.isEmpty }
+        // 3. Handle Pen & Highlighter strokes
+        let paintStrokes = strokes.filter { $0.style != .mosaicCensor && $0.style != .blurBrush && !$0.points.isEmpty }
         if !paintStrokes.isEmpty, let overlay = rasterizePaintStrokes(width: width, height: height, strokes: paintStrokes) {
             result = overlay.composited(over: result).cropped(to: extent)
         }

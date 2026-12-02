@@ -218,9 +218,162 @@ public struct TextOverlayItem: Codable, Equatable, Hashable, Identifiable, Senda
     }
 }
 
+public enum FrameTimeScope: Codable, Equatable, Hashable, Sendable {
+    case allFrames
+    case singleFrame(timeSeconds: Double, frameRate: Double)
+    case timeRange(startSeconds: Double, endSeconds: Double)
+
+    /// Returns true if an edit with this scope should render at `timeSeconds`.
+    /// When `timeSeconds` is nil (photo mode), every scope matches.
+    public func matches(timeSeconds: Double?) -> Bool {
+        guard let t = timeSeconds else { return true }
+        switch self {
+        case .allFrames:
+            return true
+        case .singleFrame(let target, let fps):
+            // Window width = 0.96 / fps (< 1 frame interval), guaranteeing strictly ONE frame matches.
+            let halfFrameTolerance = 0.48 / max(1.0, fps)
+            return abs(t - target) <= halfFrameTolerance
+        case .timeRange(let start, let end):
+            let lo = min(start, end)
+            let hi = max(start, end)
+            return t >= lo - 0.0005 && t <= hi + 0.0005
+        }
+    }
+
+    public var isSingleFrame: Bool {
+        if case .singleFrame = self { return true }
+        return false
+    }
+
+    public var anchorTimeSeconds: Double? {
+        switch self {
+        case .allFrames: return nil
+        case .singleFrame(let target, _): return target
+        case .timeRange(let start, _): return start
+        }
+    }
+
+    public var frameNumber: Int? {
+        guard case .singleFrame(let target, let fps) = self else { return nil }
+        return max(0, Int((target * max(1.0, fps)).rounded()))
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .allFrames:
+            return "All Frames"
+        case .singleFrame(let target, let fps):
+            let idx = max(0, Int((target * max(1.0, fps)).rounded()))
+            return "Frame #\(idx)"
+        case .timeRange(let start, let end):
+            return String(format: "%.2fs–%.2fs", min(start, end), max(start, end))
+        }
+    }
+
+    public static func snapToFrameTime(_ seconds: Double, frameRate: Double) -> Double {
+        let fps = max(1.0, frameRate)
+        let frameIdx = floor(max(0, seconds) * fps + 1e-4)
+        return frameIdx / fps
+    }
+}
+
+public enum RegionShape: String, Codable, CaseIterable, Identifiable, Sendable {
+    case rectangle = "Rectangle"
+    case ellipse = "Ellipse"
+
+    public var id: String { rawValue }
+}
+
+public enum RegionEditEffect: String, Codable, CaseIterable, Identifiable, Sendable {
+    case gaussianBlur = "Blur"
+    case pixelateMosaic = "Mosaic"
+    case colorAdjust = "Color & Light"
+    case solidRedact = "Solid Redact"
+    case invert = "Invert"
+
+    public var id: String { rawValue }
+
+    public var icon: String {
+        switch self {
+        case .gaussianBlur: return "aqi.medium"
+        case .pixelateMosaic: return "checkerboard.rectangle"
+        case .colorAdjust: return "slider.horizontal.3"
+        case .solidRedact: return "rectangle.fill"
+        case .invert: return "circle.lefthalf.filled"
+        }
+    }
+}
+
+public struct RegionEditLayer: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var rect: NormalizedRect
+    public var shape: RegionShape
+    public var feather: Double
+    public var effect: RegionEditEffect
+    public var opacity: Double
+    public var blurRadius: Double
+    public var mosaicScale: Double
+    // Localized color & light adjustments (used when effect == .colorAdjust)
+    public var exposure: Double
+    public var brightness: Double
+    public var contrast: Double
+    public var saturation: Double
+    public var temperature: Double
+    // Solid redaction fill (used when effect == .solidRedact)
+    public var redactColor: RGBAColor
+    // Frame / Time scoping (defaults to .singleFrame when added on a video!)
+    public var scope: FrameTimeScope
+    public var isEnabled: Bool
+
+    public init(
+        id: UUID = UUID(),
+        name: String = "Blur Region",
+        rect: NormalizedRect = NormalizedRect(x: 0.30, y: 0.30, width: 0.40, height: 0.35),
+        shape: RegionShape = .rectangle,
+        feather: Double = 0.05,
+        effect: RegionEditEffect = .gaussianBlur,
+        opacity: Double = 1.0,
+        blurRadius: Double = 24.0,
+        mosaicScale: Double = 18.0,
+        exposure: Double = 0.0,
+        brightness: Double = 0.0,
+        contrast: Double = 1.0,
+        saturation: Double = 1.0,
+        temperature: Double = 6500.0,
+        redactColor: RGBAColor = .black,
+        scope: FrameTimeScope = .allFrames,
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.rect = rect.clamped()
+        self.shape = shape
+        self.feather = max(0, min(0.35, feather))
+        self.effect = effect
+        self.opacity = max(0, min(1, opacity))
+        self.blurRadius = max(1, min(80, blurRadius))
+        self.mosaicScale = max(4, min(80, mosaicScale))
+        self.exposure = exposure
+        self.brightness = brightness
+        self.contrast = contrast
+        self.saturation = saturation
+        self.temperature = temperature
+        self.redactColor = redactColor
+        self.scope = scope
+        self.isEnabled = isEnabled
+    }
+
+    public func isVisible(at seconds: Double?) -> Bool {
+        isEnabled && scope.matches(timeSeconds: seconds)
+    }
+}
+
 public enum BrushStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     case pen = "Pen"
     case highlighter = "Highlighter"
+    case blurBrush = "Blur Brush"
     case mosaicCensor = "Mosaic Censor"
 
     public var id: String { rawValue }
@@ -244,6 +397,8 @@ public struct DrawingStroke: Codable, Equatable, Hashable, Identifiable, Sendabl
     public var widthRatio: Double
     public var opacity: Double
     public var points: [NormalizedPoint]
+    /// Optional frame/time scope for movie editing (nil = all frames).
+    public var timeScope: FrameTimeScope?
 
     public init(
         id: UUID = UUID(),
@@ -251,7 +406,8 @@ public struct DrawingStroke: Codable, Equatable, Hashable, Identifiable, Sendabl
         color: RGBAColor = .crimson,
         widthRatio: Double = 0.012,
         opacity: Double = 0.95,
-        points: [NormalizedPoint] = []
+        points: [NormalizedPoint] = [],
+        timeScope: FrameTimeScope? = nil
     ) {
         self.id = id
         self.style = style
@@ -259,6 +415,11 @@ public struct DrawingStroke: Codable, Equatable, Hashable, Identifiable, Sendabl
         self.widthRatio = widthRatio
         self.opacity = opacity
         self.points = points
+        self.timeScope = timeScope
+    }
+
+    public func isVisible(at seconds: Double?) -> Bool {
+        (timeScope ?? .allFrames).matches(timeSeconds: seconds)
     }
 }
 
@@ -439,8 +600,9 @@ public struct EditSettings: Codable, Equatable, Hashable, Sendable {
     public var perspectiveHorizontal: Double = 0.0 // -0.35...0.35
     public var perspectiveVertical: Double = 0.0   // -0.35...0.35
 
-    // 6. AI Subject Isolation, Overlays & Freehand Drawing
+    // 6. AI Subject Isolation, Regional Frame Edits, Overlays & Freehand Drawing
     public var subjectIsolation: SubjectIsolationSettings = .off
+    public var regionEdits: [RegionEditLayer] = []
     public var textOverlays: [TextOverlayItem] = []
     public var drawingStrokes: [DrawingStroke] = []
 

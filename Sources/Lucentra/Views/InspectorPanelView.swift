@@ -406,10 +406,90 @@ public struct InspectorPanelView: View {
         }
     }
 
-    // MARK: - 6. AI Subject Isolation, Text & Drawing Layers
+    // MARK: - 6. Frame-Specific Regions, AI Subject Isolation, Text & Drawing Layers
 
     private var layersSection: some View {
         VStack(alignment: .leading, spacing: 14) {
+            // Frame-Specific Region Blur & Regional Edits
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(vm.mediaKind == .movie ? "Frame Region Edits" : "Region Edits", systemImage: "viewfinder")
+                        .font(.caption.weight(.bold))
+                    Spacer()
+                    if vm.mediaKind == .movie {
+                        Text("F#\(vm.currentFrameNumber)")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.cyan)
+                    }
+                    Toggle("Edit", isOn: Binding(
+                        get: { vm.activeTool == .region },
+                        set: { vm.activeTool = $0 ? .region : .select }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .tint(.cyan)
+                }
+
+                // Quick-Add Regional Edit Buttons (defaults to THIS FRAME ONLY on movies!)
+                HStack(spacing: 6) {
+                    Button {
+                        vm.addRegionEdit(effect: .gaussianBlur, singleFrameOnly: true)
+                    } label: {
+                        Label("Blur", systemImage: "aqi.medium")
+                            .font(.caption2.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.cyan)
+                    .controlSize(.mini)
+
+                    Button {
+                        vm.addRegionEdit(effect: .pixelateMosaic, singleFrameOnly: true)
+                    } label: {
+                        Label("Mosaic", systemImage: "checkerboard.rectangle")
+                            .font(.caption2)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button {
+                        vm.addRegionEdit(effect: .colorAdjust, singleFrameOnly: true)
+                    } label: {
+                        Label("Color", systemImage: "slider.horizontal.3")
+                            .font(.caption2)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button {
+                        vm.addRegionEdit(effect: .solidRedact, singleFrameOnly: true)
+                    } label: {
+                        Label("Redact", systemImage: "rectangle.fill")
+                            .font(.caption2)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+
+                if vm.settings.regionEdits.isEmpty {
+                    Text(vm.mediaKind == .movie
+                         ? "Pause on any video frame and click Blur/Mosaic/Color or drag on canvas — edits apply ONLY to that single frame."
+                         : "Draw a region mask on canvas to blur, pixelate, redact, or adjust lighting locally.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(vm.settings.regionEdits) { region in
+                        regionEditCard(region)
+                    }
+                }
+            }
+            .padding(10)
+            .background(Color.cyan.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.cyan.opacity(0.22), lineWidth: 1))
+
             // AI Subject Masking (Apple Vision)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -512,10 +592,15 @@ public struct InspectorPanelView: View {
                         Text(style.rawValue).tag(style)
                     }
                 }
-                .pickerStyle(.segmented)
                 .labelsHidden()
 
-                if vm.brushStyle != .mosaicCensor {
+                if vm.mediaKind == .movie {
+                    Toggle("This Frame Only (Frame #\(vm.currentFrameNumber))", isOn: $vm.brushOnlyCurrentFrame)
+                        .font(.caption2)
+                        .tint(.cyan)
+                }
+
+                if vm.brushStyle != .mosaicCensor && vm.brushStyle != .blurBrush {
                     ColorPicker(
                         "Ink Color",
                         selection: Binding(
@@ -550,6 +635,294 @@ public struct InspectorPanelView: View {
             }
             .padding(10)
             .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    @ViewBuilder
+    private func regionEditCard(_ item: RegionEditLayer) -> some View {
+        if let idx = vm.settings.regionEdits.firstIndex(where: { $0.id == item.id }) {
+            let isSelected = vm.selectedRegionID == item.id
+            let isActiveNow = item.isVisible(at: vm.mediaKind == .movie ? vm.currentTime : nil)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Button {
+                        vm.jumpToRegionFrame(item)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: item.effect.icon)
+                                .font(.caption2)
+                                .foregroundStyle(isActiveNow ? .cyan : .secondary)
+                            Text(item.name)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        vm.jumpToRegionFrame(item)
+                    } label: {
+                        Text(item.scope.shortLabel)
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(isActiveNow ? Color.cyan.opacity(0.28) : Color.white.opacity(0.08), in: Capsule())
+                            .foregroundStyle(isActiveNow ? .cyan : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Jump playhead to this frame")
+
+                    Button {
+                        vm.settings.regionEdits[idx].isEnabled.toggle()
+                        vm.commitDirectSettings("Toggle Region Edit", coalesce: false)
+                    } label: {
+                        Image(systemName: item.isEnabled ? "eye" : "eye.slash")
+                            .font(.caption2)
+                            .foregroundStyle(item.isEnabled ? .primary : .tertiary)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(role: .destructive) {
+                        vm.removeRegionEdit(id: item.id)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                }
+
+                // Effect & Shape pickers
+                HStack(spacing: 6) {
+                    Picker("Effect", selection: Binding(
+                        get: { vm.settings.regionEdits[idx].effect },
+                        set: { newEffect in
+                            vm.settings.regionEdits[idx].effect = newEffect
+                            vm.commitDirectSettings("Change Region Effect", coalesce: false)
+                        }
+                    )) {
+                        ForEach(RegionEditEffect.allCases) { eff in
+                            Text(eff.rawValue).tag(eff)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.mini)
+
+                    Picker("Shape", selection: Binding(
+                        get: { vm.settings.regionEdits[idx].shape },
+                        set: { newShape in
+                            vm.settings.regionEdits[idx].shape = newShape
+                            vm.commitDirectSettings("Change Region Shape", coalesce: false)
+                        }
+                    )) {
+                        ForEach(RegionShape.allCases) { sh in
+                            Text(sh.rawValue).tag(sh)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.mini)
+                }
+
+                // Video Frame Scope controls (Single Frame Only vs Time Range vs All Frames)
+                if vm.mediaKind == .movie {
+                    let scopeMode: Int = {
+                        switch vm.settings.regionEdits[idx].scope {
+                        case .singleFrame: return 0
+                        case .timeRange: return 1
+                        case .allFrames: return 2
+                        }
+                    }()
+
+                    Picker("Apply To", selection: Binding(
+                        get: { scopeMode },
+                        set: { newMode in
+                            let snapped = vm.snappedCurrentFrameTime
+                            switch newMode {
+                            case 0:
+                                vm.settings.regionEdits[idx].scope = .singleFrame(timeSeconds: snapped, frameRate: vm.videoFrameRate)
+                                vm.settings.regionEdits[idx].name = "\(item.effect.rawValue) · Frame #\(vm.currentFrameNumber)"
+                            case 1:
+                                let end = min(max(vm.totalDuration, snapped + 0.5), snapped + 1.0)
+                                vm.settings.regionEdits[idx].scope = .timeRange(startSeconds: snapped, endSeconds: end)
+                            default:
+                                vm.settings.regionEdits[idx].scope = .allFrames
+                            }
+                            vm.commitDirectSettings("Change Region Frame Scope", coalesce: false)
+                        }
+                    )) {
+                        Text("This Frame Only").tag(0)
+                        Text("Range").tag(1)
+                        Text("All Frames").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .controlSize(.mini)
+
+                    if case .singleFrame = vm.settings.regionEdits[idx].scope {
+                        HStack(spacing: 6) {
+                            Button("Lock to F#\(vm.currentFrameNumber)") {
+                                let snapped = vm.snappedCurrentFrameTime
+                                vm.settings.regionEdits[idx].scope = .singleFrame(timeSeconds: snapped, frameRate: vm.videoFrameRate)
+                                vm.settings.regionEdits[idx].name = "\(item.effect.rawValue) · Frame #\(vm.currentFrameNumber)"
+                                vm.commitDirectSettings("Move Region to Frame #\(vm.currentFrameNumber)", coalesce: false)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+
+                            Button("Copy to F#\(vm.currentFrameNumber)") {
+                                vm.duplicateRegionToCurrentFrame(id: item.id)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    } else if case .timeRange(let startSec, let endSec) = vm.settings.regionEdits[idx].scope {
+                        HStack(spacing: 6) {
+                            Button("In: \(StudioViewModel.formatTimecode(startSec))") {
+                                vm.settings.regionEdits[idx].scope = .timeRange(
+                                    startSeconds: vm.snappedCurrentFrameTime,
+                                    endSeconds: max(vm.snappedCurrentFrameTime + 0.05, endSec)
+                                )
+                                vm.commitDirectSettings("Set Region Range Start", coalesce: false)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+
+                            Button("Out: \(StudioViewModel.formatTimecode(endSec))") {
+                                vm.settings.regionEdits[idx].scope = .timeRange(
+                                    startSeconds: min(startSec, vm.snappedCurrentFrameTime),
+                                    endSeconds: vm.snappedCurrentFrameTime
+                                )
+                                vm.commitDirectSettings("Set Region Range End", coalesce: false)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+
+                // Effect-Specific Sliders
+                switch vm.settings.regionEdits[idx].effect {
+                case .gaussianBlur:
+                    studioSlider(
+                        "Blur Radius",
+                        value: Binding(
+                            get: { vm.settings.regionEdits[idx].blurRadius },
+                            set: { vm.settings.regionEdits[idx].blurRadius = $0; vm.triggerRenderForCurrentMedia() }
+                        ),
+                        range: 2...70,
+                        defaultVal: 26,
+                        format: "%.0f px",
+                        label: "Region Blur Radius"
+                    )
+
+                case .pixelateMosaic:
+                    studioSlider(
+                        "Mosaic Size",
+                        value: Binding(
+                            get: { vm.settings.regionEdits[idx].mosaicScale },
+                            set: { vm.settings.regionEdits[idx].mosaicScale = $0; vm.triggerRenderForCurrentMedia() }
+                        ),
+                        range: 6...64,
+                        defaultVal: 18,
+                        format: "%.0f px",
+                        label: "Region Mosaic Size"
+                    )
+
+                case .colorAdjust:
+                    studioSlider(
+                        "Exposure",
+                        value: Binding(
+                            get: { vm.settings.regionEdits[idx].exposure },
+                            set: { vm.settings.regionEdits[idx].exposure = $0; vm.triggerRenderForCurrentMedia() }
+                        ),
+                        range: -3.0...3.0,
+                        defaultVal: 0,
+                        format: "%+.2f EV",
+                        label: "Region Exposure"
+                    )
+                    studioSlider(
+                        "Contrast",
+                        value: Binding(
+                            get: { vm.settings.regionEdits[idx].contrast },
+                            set: { vm.settings.regionEdits[idx].contrast = $0; vm.triggerRenderForCurrentMedia() }
+                        ),
+                        range: 0.3...2.0,
+                        defaultVal: 1.0,
+                        format: "%.2f",
+                        label: "Region Contrast"
+                    )
+                    studioSlider(
+                        "Saturation",
+                        value: Binding(
+                            get: { vm.settings.regionEdits[idx].saturation },
+                            set: { vm.settings.regionEdits[idx].saturation = $0; vm.triggerRenderForCurrentMedia() }
+                        ),
+                        range: 0.0...2.0,
+                        defaultVal: 1.0,
+                        format: "%.2f",
+                        label: "Region Saturation"
+                    )
+                    studioSlider(
+                        "Temp",
+                        value: Binding(
+                            get: { vm.settings.regionEdits[idx].temperature },
+                            set: { vm.settings.regionEdits[idx].temperature = $0; vm.triggerRenderForCurrentMedia() }
+                        ),
+                        range: 2500...11000,
+                        defaultVal: 6500,
+                        format: "%.0f K",
+                        label: "Region Temperature"
+                    )
+
+                case .solidRedact:
+                    ColorPicker(
+                        "Redact Color",
+                        selection: Binding(
+                            get: { Color(rgba: vm.settings.regionEdits[idx].redactColor) },
+                            set: {
+                                vm.settings.regionEdits[idx].redactColor = $0.toRGBA()
+                                vm.commitDirectSettings("Region Redact Color")
+                            }
+                        )
+                    )
+                    .font(.caption2)
+
+                case .invert:
+                    EmptyView()
+                }
+
+                // Feather & Opacity
+                studioSlider(
+                    "Edge Feather",
+                    value: Binding(
+                        get: { vm.settings.regionEdits[idx].feather },
+                        set: { vm.settings.regionEdits[idx].feather = $0; vm.triggerRenderForCurrentMedia() }
+                    ),
+                    range: 0...0.35,
+                    defaultVal: 0.05,
+                    format: "%.0f%%",
+                    multiplier: 100,
+                    label: "Region Edge Feather"
+                )
+                studioSlider(
+                    "Opacity",
+                    value: Binding(
+                        get: { vm.settings.regionEdits[idx].opacity },
+                        set: { vm.settings.regionEdits[idx].opacity = $0; vm.triggerRenderForCurrentMedia() }
+                    ),
+                    range: 0...1.0,
+                    defaultVal: 1.0,
+                    format: "%.0f%%",
+                    multiplier: 100,
+                    label: "Region Opacity"
+                )
+            }
+            .padding(8)
+            .background(isSelected ? Color.cyan.opacity(0.14) : Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSelected ? Color.cyan.opacity(0.55) : Color.clear, lineWidth: 1))
         }
     }
 

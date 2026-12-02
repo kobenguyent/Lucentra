@@ -265,7 +265,7 @@ public struct StudioWorkspaceView: View {
                     } else if prevWasCrop {
                         vm.triggerRenderForCurrentMedia(immediate: true)
                     }
-                    if tool == .draw || tool == .text {
+                    if tool == .region || tool == .draw || tool == .text {
                         vm.activeInspectorTab = .layers
                     }
                 } label: {

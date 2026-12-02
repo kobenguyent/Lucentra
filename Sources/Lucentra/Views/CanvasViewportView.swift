@@ -54,6 +54,9 @@ public struct CanvasViewportView: View {
     @ObservedObject public var vm: StudioViewModel
 
     @State private var dragStartCropRect: NormalizedRect?
+    @State private var dragStartRegionRect: NormalizedRect?
+    @State private var newRegionDragOrigin: CGPoint?
+    @State private var newRegionDragCurrent: CGPoint?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -120,6 +123,26 @@ public struct CanvasViewportView: View {
                                 .background(.ultraThinMaterial, in: Capsule())
                             }
 
+                            if vm.activeTool == .region {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "viewfinder")
+                                        .foregroundStyle(.cyan)
+                                    Text(vm.mediaKind == .movie
+                                         ? "Drag on canvas to blur/edit Frame #\(vm.currentFrameNumber) only"
+                                         : "Drag on canvas to add Blur / Regional Edit")
+                                        .font(.caption2.weight(.medium))
+                                    Button("Done") {
+                                        vm.activeTool = .select
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.mini)
+                                    .tint(.cyan)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                            }
+
                             Spacer()
 
                             // Zoom pill
@@ -180,6 +203,11 @@ public struct CanvasViewportView: View {
                             .frame(width: scaledSize.width, height: scaledSize.height)
                     }
 
+                    // Interactive Region Edit Overlay (Blur, Mosaic, Color, Redact)
+                    if vm.activeTool == .region {
+                        regionEditOverlay(size: scaledSize)
+                    }
+
                     // Live drawing preview overlay when drawing tool active
                     if vm.activeTool == .draw {
                         drawingInteractionOverlay(size: scaledSize)
@@ -229,6 +257,10 @@ public struct CanvasViewportView: View {
             NativeVideoPlayerView(player: vm.player)
                 .frame(width: fitted.width, height: fitted.height)
                 .background(Color.black)
+
+            if vm.activeTool == .region {
+                regionEditOverlay(size: fitted)
+            }
 
             if vm.activeTool == .draw {
                 drawingInteractionOverlay(size: fitted)
@@ -328,10 +360,17 @@ public struct CanvasViewportView: View {
                         path.addLine(to: CGPoint(x: pt.x * sz.width, y: pt.y * sz.height))
                     }
                     let lw = max(4, CGFloat(stroke.widthRatio) * min(sz.width, sz.height) * (stroke.style == .pen ? 1.0 : 2.2))
-                    let drawColor: Color = stroke.style == .mosaicCensor
-                        ? Color.white.opacity(0.55)
-                        : Color(red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue)
-                            .opacity(stroke.style == .highlighter ? 0.45 : stroke.opacity)
+                    let drawColor: Color
+                    switch stroke.style {
+                    case .mosaicCensor:
+                        drawColor = Color.white.opacity(0.55)
+                    case .blurBrush:
+                        drawColor = Color.cyan.opacity(0.50)
+                    case .highlighter:
+                        drawColor = Color(red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue).opacity(0.45)
+                    case .pen:
+                        drawColor = Color(red: stroke.color.red, green: stroke.color.green, blue: stroke.color.blue).opacity(stroke.opacity)
+                    }
                     ctx.stroke(path, with: .color(drawColor), style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
                 }
             }
@@ -354,6 +393,189 @@ public struct CanvasViewportView: View {
                     vm.finishStroke()
                 }
         )
+    }
+
+    // MARK: - Interactive Frame-Specific Region Edit Overlay
+
+    private func regionEditOverlay(size: CGSize) -> some View {
+        let visible = vm.visibleRegionEditsAtPlayhead
+
+        return ZStack(alignment: .topLeading) {
+            // Drag on empty area to draw a new blur region directly on this exact frame
+            Color.white.opacity(0.001)
+                .frame(width: size.width, height: size.height)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 6)
+                        .onChanged { val in
+                            if newRegionDragOrigin == nil {
+                                if vm.mediaKind == .movie { vm.stopPlayback() }
+                                newRegionDragOrigin = val.startLocation
+                            }
+                            newRegionDragCurrent = val.location
+                        }
+                        .onEnded { val in
+                            defer {
+                                newRegionDragOrigin = nil
+                                newRegionDragCurrent = nil
+                            }
+                            guard let origin = newRegionDragOrigin else { return }
+                            let end = val.location
+                            let minX = max(0, min(origin.x, end.x)) / max(1, size.width)
+                            let minY = max(0, min(origin.y, end.y)) / max(1, size.height)
+                            let maxX = min(size.width, max(origin.x, end.x)) / max(1, size.width)
+                            let maxY = min(size.height, max(origin.y, end.y)) / max(1, size.height)
+                            let w = maxX - minX
+                            let h = maxY - minY
+                            guard w >= 0.04 && h >= 0.04 else { return }
+                            vm.addRegionEdit(
+                                effect: .gaussianBlur,
+                                rect: NormalizedRect(x: minX, y: minY, width: w, height: h),
+                                singleFrameOnly: true
+                            )
+                        }
+                )
+
+            // Live marquee box while drawing a new region
+            if let origin = newRegionDragOrigin, let cur = newRegionDragCurrent {
+                let bx = min(origin.x, cur.x)
+                let by = min(origin.y, cur.y)
+                let bw = abs(cur.x - origin.x)
+                let bh = abs(cur.y - origin.y)
+                Rectangle()
+                    .fill(Color.cyan.opacity(0.18))
+                    .overlay(
+                        Rectangle()
+                            .stroke(Color.cyan, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    )
+                    .frame(width: max(2, bw), height: max(2, bh))
+                    .offset(x: bx, y: by)
+                    .allowsHitTesting(false)
+            }
+
+            // Existing regions active on the current frame
+            ForEach(visible) { region in
+                let isSelected = vm.selectedRegionID == region.id
+                let r = region.rect.clamped()
+                let box = CGRect(
+                    x: CGFloat(r.x) * size.width,
+                    y: CGFloat(r.y) * size.height,
+                    width: CGFloat(r.width) * size.width,
+                    height: CGFloat(r.height) * size.height
+                )
+                let accent: Color = isSelected ? .cyan : .orange
+
+                Group {
+                    if region.shape == .ellipse {
+                        Ellipse()
+                            .stroke(accent, style: StrokeStyle(lineWidth: isSelected ? 2 : 1.5, dash: [6, 4]))
+                            .background(Ellipse().fill(Color.white.opacity(0.001)))
+                    } else {
+                        Rectangle()
+                            .stroke(accent, style: StrokeStyle(lineWidth: isSelected ? 2 : 1.5, dash: [6, 4]))
+                            .background(Color.white.opacity(0.001))
+                    }
+                }
+                .frame(width: box.width, height: box.height)
+                .offset(x: box.minX, y: box.minY)
+                .gesture(
+                    DragGesture()
+                        .onChanged { val in
+                            vm.selectedRegionID = region.id
+                            guard let idx = vm.settings.regionEdits.firstIndex(where: { $0.id == region.id }) else { return }
+                            if dragStartRegionRect == nil { dragStartRegionRect = vm.settings.regionEdits[idx].rect }
+                            guard let base = dragStartRegionRect else { return }
+                            let dx = Double(val.translation.width / max(1, size.width))
+                            let dy = Double(val.translation.height / max(1, size.height))
+                            let newX = max(0, min(1 - base.width, base.x + dx))
+                            let newY = max(0, min(1 - base.height, base.y + dy))
+                            vm.settings.regionEdits[idx].rect = NormalizedRect(x: newX, y: newY, width: base.width, height: base.height)
+                            vm.triggerRenderForCurrentMedia()
+                        }
+                        .onEnded { _ in
+                            dragStartRegionRect = nil
+                            vm.commitDirectSettings("Move Region Edit", coalesce: false)
+                        }
+                )
+
+                // Floating label tag above region
+                HStack(spacing: 4) {
+                    Image(systemName: region.effect.icon)
+                        .font(.system(size: 8.5))
+                    Text("\(region.effect.rawValue) · \(region.scope.shortLabel)")
+                        .font(.system(size: 9.5, weight: .bold))
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(accent.opacity(0.9), in: Capsule())
+                .foregroundStyle(.black)
+                .offset(x: box.minX, y: max(2, box.minY - 20))
+                .allowsHitTesting(false)
+
+                // 4 Corner resize handles for the selected region
+                if isSelected {
+                    regionCornerHandle(regionID: region.id, at: CGPoint(x: box.minX, y: box.minY), size: size, corner: .topLeft)
+                    regionCornerHandle(regionID: region.id, at: CGPoint(x: box.maxX, y: box.minY), size: size, corner: .topRight)
+                    regionCornerHandle(regionID: region.id, at: CGPoint(x: box.minX, y: box.maxY), size: size, corner: .bottomLeft)
+                    regionCornerHandle(regionID: region.id, at: CGPoint(x: box.maxX, y: box.maxY), size: size, corner: .bottomRight)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func regionCornerHandle(regionID: UUID, at pt: CGPoint, size: CGSize, corner: CropCorner) -> some View {
+        Circle()
+            .fill(Color.white)
+            .frame(width: 13, height: 13)
+            .overlay(Circle().stroke(Color.cyan, lineWidth: 2.5))
+            .shadow(color: .black.opacity(0.6), radius: 2)
+            .position(pt)
+            .gesture(
+                DragGesture()
+                    .onChanged { val in
+                        guard let idx = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
+                        if dragStartRegionRect == nil { dragStartRegionRect = vm.settings.regionEdits[idx].rect }
+                        guard let base = dragStartRegionRect else { return }
+                        let dx = Double(val.translation.width / max(1, size.width))
+                        let dy = Double(val.translation.height / max(1, size.height))
+
+                        var x = base.x
+                        var y = base.y
+                        var w = base.width
+                        var h = base.height
+
+                        switch corner {
+                        case .topLeft:
+                            let nx = max(0, min(base.x + base.width - 0.05, base.x + dx))
+                            let ny = max(0, min(base.y + base.height - 0.05, base.y + dy))
+                            w = (base.x + base.width) - nx
+                            h = (base.y + base.height) - ny
+                            x = nx
+                            y = ny
+                        case .topRight:
+                            let ny = max(0, min(base.y + base.height - 0.05, base.y + dy))
+                            w = max(0.05, min(1 - base.x, base.width + dx))
+                            h = (base.y + base.height) - ny
+                            y = ny
+                        case .bottomLeft:
+                            let nx = max(0, min(base.x + base.width - 0.05, base.x + dx))
+                            w = (base.x + base.width) - nx
+                            h = max(0.05, min(1 - base.y, base.height + dy))
+                            x = nx
+                        case .bottomRight:
+                            w = max(0.05, min(1 - base.x, base.width + dx))
+                            h = max(0.05, min(1 - base.y, base.height + dy))
+                        }
+
+                        vm.settings.regionEdits[idx].rect = NormalizedRect(x: x, y: y, width: w, height: h)
+                        vm.triggerRenderForCurrentMedia()
+                    }
+                    .onEnded { _ in
+                        dragStartRegionRect = nil
+                        vm.commitDirectSettings("Resize Region Edit", coalesce: false)
+                    }
+            )
     }
 
     // MARK: - Interactive Draggable Text Positioning Overlay

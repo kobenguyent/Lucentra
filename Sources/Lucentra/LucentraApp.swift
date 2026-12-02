@@ -206,6 +206,12 @@ struct LucentraApp: App {
                 }
                 .disabled(vm.mediaKind != .movie)
 
+                Button("Blur / Edit Region on This Frame Only") {
+                    vm.addRegionEdit(effect: .gaussianBlur, singleFrameOnly: true)
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(vm.mediaKind != .movie)
+
                 Button("Capture Current Frame as Photo") {
                     vm.extractCurrentVideoFrameToPhoto()
                 }

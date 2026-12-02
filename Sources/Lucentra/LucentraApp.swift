@@ -4,20 +4,30 @@ import LucentraCore
 
 @MainActor
 final class LucentraAppDelegate: NSObject, NSApplicationDelegate {
-    var onOpenURLs: (([URL]) -> Void)?
+    private var onOpenURLs: (([URL]) -> Void)?
     private var pendingURLs: [URL] = []
+
+    func setOpenHandler(_ handler: @escaping ([URL]) -> Void) {
+        self.onOpenURLs = handler
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            handler(urls)
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        if !pendingURLs.isEmpty {
+        if !pendingURLs.isEmpty, let handler = onOpenURLs {
             let urls = pendingURLs
             pendingURLs.removeAll()
-            onOpenURLs?(urls)
+            handler(urls)
         }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        NSApp.activate(ignoringOtherApps: true)
         if let handler = onOpenURLs {
             handler(urls)
         } else {
@@ -37,11 +47,11 @@ struct LucentraApp: App {
     @StateObject private var updater = AppUpdateManager()
 
     var body: some Scene {
-        WindowGroup("Lucentra Studio") {
+        Window("Lucentra Studio", id: "studio") {
             StudioWorkspaceView(vm: vm, updater: updater)
                 .frame(minWidth: 1120, minHeight: 720)
                 .onAppear {
-                    appDelegate.onOpenURLs = { urls in
+                    appDelegate.setOpenHandler { urls in
                         if let first = urls.first {
                             Task { await vm.openURL(first) }
                         }

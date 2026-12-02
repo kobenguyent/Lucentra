@@ -638,22 +638,69 @@ public struct InspectorPanelView: View {
         }
     }
 
+    private func regionBinding<T>(
+        id: UUID,
+        fallback: T,
+        _ keyPath: WritableKeyPath<RegionEditLayer, T>,
+        commitLabel: String? = nil,
+        coalesce: Bool = true
+    ) -> Binding<T> {
+        Binding(
+            get: {
+                vm.settings.regionEdits.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback
+            },
+            set: { newValue in
+                guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == id }) else { return }
+                vm.settings.regionEdits[i][keyPath: keyPath] = newValue
+                if let label = commitLabel {
+                    vm.commitDirectSettings(label, coalesce: coalesce)
+                } else {
+                    vm.triggerRenderForCurrentMedia()
+                }
+            }
+        )
+    }
+
+    private func textOverlayBinding<T>(
+        id: UUID,
+        fallback: T,
+        _ keyPath: WritableKeyPath<TextOverlayItem, T>,
+        commitLabel: String? = nil,
+        coalesce: Bool = true
+    ) -> Binding<T> {
+        Binding(
+            get: {
+                vm.settings.textOverlays.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback
+            },
+            set: { newValue in
+                guard let i = vm.settings.textOverlays.firstIndex(where: { $0.id == id }) else { return }
+                vm.settings.textOverlays[i][keyPath: keyPath] = newValue
+                if let label = commitLabel {
+                    vm.commitDirectSettings(label, coalesce: coalesce)
+                } else {
+                    vm.triggerRenderForCurrentMedia()
+                }
+            }
+        )
+    }
+
     @ViewBuilder
     private func regionEditCard(_ item: RegionEditLayer) -> some View {
-        if let idx = vm.settings.regionEdits.firstIndex(where: { $0.id == item.id }) {
-            let isSelected = vm.selectedRegionID == item.id
-            let isActiveNow = item.isVisible(at: vm.mediaKind == .movie ? vm.currentTime : nil)
+        if let current = vm.settings.regionEdits.first(where: { $0.id == item.id }) {
+            let regionID = current.id
+            let isSelected = vm.selectedRegionID == regionID
+            let isActiveNow = current.isVisible(at: vm.mediaKind == .movie ? vm.currentTime : nil)
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
                     Button {
-                        vm.jumpToRegionFrame(item)
+                        vm.jumpToRegionFrame(current)
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: item.effect.icon)
+                            Image(systemName: current.effect.icon)
                                 .font(.caption2)
                                 .foregroundStyle(isActiveNow ? .cyan : .secondary)
-                            Text(item.name)
+                            Text(current.name)
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
                         }
@@ -663,9 +710,9 @@ public struct InspectorPanelView: View {
                     Spacer()
 
                     Button {
-                        vm.jumpToRegionFrame(item)
+                        vm.jumpToRegionFrame(current)
                     } label: {
-                        Text(item.scope.shortLabel)
+                        Text(current.scope.shortLabel)
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -676,17 +723,18 @@ public struct InspectorPanelView: View {
                     .help("Jump playhead to this frame")
 
                     Button {
-                        vm.settings.regionEdits[idx].isEnabled.toggle()
+                        guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
+                        vm.settings.regionEdits[i].isEnabled.toggle()
                         vm.commitDirectSettings("Toggle Region Edit", coalesce: false)
                     } label: {
-                        Image(systemName: item.isEnabled ? "eye" : "eye.slash")
+                        Image(systemName: current.isEnabled ? "eye" : "eye.slash")
                             .font(.caption2)
-                            .foregroundStyle(item.isEnabled ? .primary : .tertiary)
+                            .foregroundStyle(current.isEnabled ? .primary : .tertiary)
                     }
                     .buttonStyle(.plain)
 
                     Button(role: .destructive) {
-                        vm.removeRegionEdit(id: item.id)
+                        vm.removeRegionEdit(id: regionID)
                     } label: {
                         Image(systemName: "trash")
                             .font(.caption2)
@@ -697,12 +745,12 @@ public struct InspectorPanelView: View {
 
                 // Effect & Shape pickers
                 HStack(spacing: 6) {
-                    Picker("Effect", selection: Binding(
-                        get: { vm.settings.regionEdits[idx].effect },
-                        set: { newEffect in
-                            vm.settings.regionEdits[idx].effect = newEffect
-                            vm.commitDirectSettings("Change Region Effect", coalesce: false)
-                        }
+                    Picker("Effect", selection: regionBinding(
+                        id: regionID,
+                        fallback: current.effect,
+                        \.effect,
+                        commitLabel: "Change Region Effect",
+                        coalesce: false
                     )) {
                         ForEach(RegionEditEffect.allCases) { eff in
                             Text(eff.rawValue).tag(eff)
@@ -711,12 +759,12 @@ public struct InspectorPanelView: View {
                     .labelsHidden()
                     .controlSize(.mini)
 
-                    Picker("Shape", selection: Binding(
-                        get: { vm.settings.regionEdits[idx].shape },
-                        set: { newShape in
-                            vm.settings.regionEdits[idx].shape = newShape
-                            vm.commitDirectSettings("Change Region Shape", coalesce: false)
-                        }
+                    Picker("Shape", selection: regionBinding(
+                        id: regionID,
+                        fallback: current.shape,
+                        \.shape,
+                        commitLabel: "Change Region Shape",
+                        coalesce: false
                     )) {
                         ForEach(RegionShape.allCases) { sh in
                             Text(sh.rawValue).tag(sh)
@@ -729,27 +777,28 @@ public struct InspectorPanelView: View {
 
                 // Video Frame Scope controls (Single Frame Only vs Time Range vs All Frames)
                 if vm.mediaKind == .movie {
-                    let scopeMode: Int = {
-                        switch vm.settings.regionEdits[idx].scope {
-                        case .singleFrame: return 0
-                        case .timeRange: return 1
-                        case .allFrames: return 2
-                        }
-                    }()
-
                     Picker("Apply To", selection: Binding(
-                        get: { scopeMode },
+                        get: {
+                            let scope = vm.settings.regionEdits.first(where: { $0.id == regionID })?.scope ?? current.scope
+                            switch scope {
+                            case .singleFrame: return 0
+                            case .timeRange: return 1
+                            case .allFrames: return 2
+                            }
+                        },
                         set: { newMode in
+                            guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
                             let snapped = vm.snappedCurrentFrameTime
+                            let effectName = vm.settings.regionEdits[i].effect.rawValue
                             switch newMode {
                             case 0:
-                                vm.settings.regionEdits[idx].scope = .singleFrame(timeSeconds: snapped, frameRate: vm.videoFrameRate)
-                                vm.settings.regionEdits[idx].name = "\(item.effect.rawValue) · Frame #\(vm.currentFrameNumber)"
+                                vm.settings.regionEdits[i].scope = .singleFrame(timeSeconds: snapped, frameRate: vm.videoFrameRate)
+                                vm.settings.regionEdits[i].name = "\(effectName) · Frame #\(vm.currentFrameNumber)"
                             case 1:
                                 let end = min(max(vm.totalDuration, snapped + 0.5), snapped + 1.0)
-                                vm.settings.regionEdits[idx].scope = .timeRange(startSeconds: snapped, endSeconds: end)
+                                vm.settings.regionEdits[i].scope = .timeRange(startSeconds: snapped, endSeconds: end)
                             default:
-                                vm.settings.regionEdits[idx].scope = .allFrames
+                                vm.settings.regionEdits[i].scope = .allFrames
                             }
                             vm.commitDirectSettings("Change Region Frame Scope", coalesce: false)
                         }
@@ -761,27 +810,30 @@ public struct InspectorPanelView: View {
                     .pickerStyle(.segmented)
                     .controlSize(.mini)
 
-                    if case .singleFrame = vm.settings.regionEdits[idx].scope {
+                    if case .singleFrame = current.scope {
                         HStack(spacing: 6) {
                             Button("Lock to F#\(vm.currentFrameNumber)") {
+                                guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
                                 let snapped = vm.snappedCurrentFrameTime
-                                vm.settings.regionEdits[idx].scope = .singleFrame(timeSeconds: snapped, frameRate: vm.videoFrameRate)
-                                vm.settings.regionEdits[idx].name = "\(item.effect.rawValue) · Frame #\(vm.currentFrameNumber)"
+                                let effectName = vm.settings.regionEdits[i].effect.rawValue
+                                vm.settings.regionEdits[i].scope = .singleFrame(timeSeconds: snapped, frameRate: vm.videoFrameRate)
+                                vm.settings.regionEdits[i].name = "\(effectName) · Frame #\(vm.currentFrameNumber)"
                                 vm.commitDirectSettings("Move Region to Frame #\(vm.currentFrameNumber)", coalesce: false)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.mini)
 
                             Button("Copy to F#\(vm.currentFrameNumber)") {
-                                vm.duplicateRegionToCurrentFrame(id: item.id)
+                                vm.duplicateRegionToCurrentFrame(id: regionID)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.mini)
                         }
-                    } else if case .timeRange(let startSec, let endSec) = vm.settings.regionEdits[idx].scope {
+                    } else if case .timeRange(let startSec, let endSec) = current.scope {
                         HStack(spacing: 6) {
                             Button("In: \(StudioViewModel.formatTimecode(startSec))") {
-                                vm.settings.regionEdits[idx].scope = .timeRange(
+                                guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
+                                vm.settings.regionEdits[i].scope = .timeRange(
                                     startSeconds: vm.snappedCurrentFrameTime,
                                     endSeconds: max(vm.snappedCurrentFrameTime + 0.05, endSec)
                                 )
@@ -791,7 +843,8 @@ public struct InspectorPanelView: View {
                             .controlSize(.mini)
 
                             Button("Out: \(StudioViewModel.formatTimecode(endSec))") {
-                                vm.settings.regionEdits[idx].scope = .timeRange(
+                                guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
+                                vm.settings.regionEdits[i].scope = .timeRange(
                                     startSeconds: min(startSec, vm.snappedCurrentFrameTime),
                                     endSeconds: vm.snappedCurrentFrameTime
                                 )
@@ -804,14 +857,11 @@ public struct InspectorPanelView: View {
                 }
 
                 // Effect-Specific Sliders
-                switch vm.settings.regionEdits[idx].effect {
+                switch current.effect {
                 case .gaussianBlur:
                     studioSlider(
                         "Blur Radius",
-                        value: Binding(
-                            get: { vm.settings.regionEdits[idx].blurRadius },
-                            set: { vm.settings.regionEdits[idx].blurRadius = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: regionBinding(id: regionID, fallback: current.blurRadius, \.blurRadius),
                         range: 2...70,
                         defaultVal: 26,
                         format: "%.0f px",
@@ -821,10 +871,7 @@ public struct InspectorPanelView: View {
                 case .pixelateMosaic:
                     studioSlider(
                         "Mosaic Size",
-                        value: Binding(
-                            get: { vm.settings.regionEdits[idx].mosaicScale },
-                            set: { vm.settings.regionEdits[idx].mosaicScale = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: regionBinding(id: regionID, fallback: current.mosaicScale, \.mosaicScale),
                         range: 6...64,
                         defaultVal: 18,
                         format: "%.0f px",
@@ -834,10 +881,7 @@ public struct InspectorPanelView: View {
                 case .colorAdjust:
                     studioSlider(
                         "Exposure",
-                        value: Binding(
-                            get: { vm.settings.regionEdits[idx].exposure },
-                            set: { vm.settings.regionEdits[idx].exposure = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: regionBinding(id: regionID, fallback: current.exposure, \.exposure),
                         range: -3.0...3.0,
                         defaultVal: 0,
                         format: "%+.2f EV",
@@ -845,10 +889,7 @@ public struct InspectorPanelView: View {
                     )
                     studioSlider(
                         "Contrast",
-                        value: Binding(
-                            get: { vm.settings.regionEdits[idx].contrast },
-                            set: { vm.settings.regionEdits[idx].contrast = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: regionBinding(id: regionID, fallback: current.contrast, \.contrast),
                         range: 0.3...2.0,
                         defaultVal: 1.0,
                         format: "%.2f",
@@ -856,10 +897,7 @@ public struct InspectorPanelView: View {
                     )
                     studioSlider(
                         "Saturation",
-                        value: Binding(
-                            get: { vm.settings.regionEdits[idx].saturation },
-                            set: { vm.settings.regionEdits[idx].saturation = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: regionBinding(id: regionID, fallback: current.saturation, \.saturation),
                         range: 0.0...2.0,
                         defaultVal: 1.0,
                         format: "%.2f",
@@ -867,10 +905,7 @@ public struct InspectorPanelView: View {
                     )
                     studioSlider(
                         "Temp",
-                        value: Binding(
-                            get: { vm.settings.regionEdits[idx].temperature },
-                            set: { vm.settings.regionEdits[idx].temperature = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: regionBinding(id: regionID, fallback: current.temperature, \.temperature),
                         range: 2500...11000,
                         defaultVal: 6500,
                         format: "%.0f K",
@@ -881,9 +916,13 @@ public struct InspectorPanelView: View {
                     ColorPicker(
                         "Redact Color",
                         selection: Binding(
-                            get: { Color(rgba: vm.settings.regionEdits[idx].redactColor) },
-                            set: {
-                                vm.settings.regionEdits[idx].redactColor = $0.toRGBA()
+                            get: {
+                                let c = vm.settings.regionEdits.first(where: { $0.id == regionID })?.redactColor ?? current.redactColor
+                                return Color(rgba: c)
+                            },
+                            set: { newColor in
+                                guard let i = vm.settings.regionEdits.firstIndex(where: { $0.id == regionID }) else { return }
+                                vm.settings.regionEdits[i].redactColor = newColor.toRGBA()
                                 vm.commitDirectSettings("Region Redact Color")
                             }
                         )
@@ -897,10 +936,7 @@ public struct InspectorPanelView: View {
                 // Feather & Opacity
                 studioSlider(
                     "Edge Feather",
-                    value: Binding(
-                        get: { vm.settings.regionEdits[idx].feather },
-                        set: { vm.settings.regionEdits[idx].feather = $0; vm.triggerRenderForCurrentMedia() }
-                    ),
+                    value: regionBinding(id: regionID, fallback: current.feather, \.feather),
                     range: 0...0.35,
                     defaultVal: 0.05,
                     format: "%.0f%%",
@@ -909,10 +945,7 @@ public struct InspectorPanelView: View {
                 )
                 studioSlider(
                     "Opacity",
-                    value: Binding(
-                        get: { vm.settings.regionEdits[idx].opacity },
-                        set: { vm.settings.regionEdits[idx].opacity = $0; vm.triggerRenderForCurrentMedia() }
-                    ),
+                    value: regionBinding(id: regionID, fallback: current.opacity, \.opacity),
                     range: 0...1.0,
                     defaultVal: 1.0,
                     format: "%.0f%%",
@@ -928,18 +961,16 @@ public struct InspectorPanelView: View {
 
     @ViewBuilder
     private func textOverlayEditorCard(_ item: TextOverlayItem) -> some View {
-        if let idx = vm.settings.textOverlays.firstIndex(where: { $0.id == item.id }) {
+        if let current = vm.settings.textOverlays.first(where: { $0.id == item.id }) {
+            let overlayID = current.id
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    TextField("Text", text: Binding(
-                        get: { vm.settings.textOverlays[idx].text },
-                        set: { vm.settings.textOverlays[idx].text = $0; vm.triggerRenderForCurrentMedia() }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.caption)
+                    TextField("Text", text: textOverlayBinding(id: overlayID, fallback: current.text, \.text))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption)
 
                     Button(role: .destructive) {
-                        vm.removeTextOverlay(id: item.id)
+                        vm.removeTextOverlay(id: overlayID)
                     } label: {
                         Image(systemName: "trash")
                     }
@@ -948,10 +979,7 @@ public struct InspectorPanelView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Picker("Font", selection: Binding(
-                        get: { vm.settings.textOverlays[idx].fontName },
-                        set: { vm.settings.textOverlays[idx].fontName = $0; vm.commitDirectSettings("Change Text Font") }
-                    )) {
+                    Picker("Font", selection: textOverlayBinding(id: overlayID, fallback: current.fontName, \.fontName, commitLabel: "Change Text Font")) {
                         ForEach(["Helvetica Neue", "Avenir Next", "Georgia", "Futura", "Menlo", "Didot"], id: \.self) { font in
                             Text(font).tag(font)
                         }
@@ -960,20 +988,24 @@ public struct InspectorPanelView: View {
                     .controlSize(.mini)
 
                     ColorPicker("", selection: Binding(
-                        get: { Color(rgba: vm.settings.textOverlays[idx].textColor) },
-                        set: { vm.settings.textOverlays[idx].textColor = $0.toRGBA(); vm.commitDirectSettings("Text Color") }
+                        get: {
+                            let c = vm.settings.textOverlays.first(where: { $0.id == overlayID })?.textColor ?? current.textColor
+                            return Color(rgba: c)
+                        },
+                        set: { newColor in
+                            guard let i = vm.settings.textOverlays.firstIndex(where: { $0.id == overlayID }) else { return }
+                            vm.settings.textOverlays[i].textColor = newColor.toRGBA()
+                            vm.commitDirectSettings("Text Color")
+                        }
                     ))
                     .labelsHidden()
                 }
 
                 HStack {
-                    Text("Size \(Int(vm.settings.textOverlays[idx].fontSize))")
+                    Text("Size \(Int(current.fontSize))")
                         .font(.caption2).foregroundStyle(.secondary)
                     Slider(
-                        value: Binding(
-                            get: { vm.settings.textOverlays[idx].fontSize },
-                            set: { vm.settings.textOverlays[idx].fontSize = $0; vm.triggerRenderForCurrentMedia() }
-                        ),
+                        value: textOverlayBinding(id: overlayID, fallback: current.fontSize, \.fontSize),
                         in: 18...160
                     ) { editing in
                         if !editing { vm.commitDirectSettings("Resize Text") }
@@ -982,23 +1014,14 @@ public struct InspectorPanelView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Toggle("Pill", isOn: Binding(
-                        get: { vm.settings.textOverlays[idx].hasBackground },
-                        set: { vm.settings.textOverlays[idx].hasBackground = $0; vm.commitDirectSettings("Toggle Text Pill") }
-                    ))
-                    .font(.caption2)
+                    Toggle("Pill", isOn: textOverlayBinding(id: overlayID, fallback: current.hasBackground, \.hasBackground, commitLabel: "Toggle Text Pill"))
+                        .font(.caption2)
 
-                    Toggle("Shadow", isOn: Binding(
-                        get: { vm.settings.textOverlays[idx].hasShadow },
-                        set: { vm.settings.textOverlays[idx].hasShadow = $0; vm.commitDirectSettings("Toggle Text Shadow") }
-                    ))
-                    .font(.caption2)
+                    Toggle("Shadow", isOn: textOverlayBinding(id: overlayID, fallback: current.hasShadow, \.hasShadow, commitLabel: "Toggle Text Shadow"))
+                        .font(.caption2)
 
-                    Toggle("Bold", isOn: Binding(
-                        get: { vm.settings.textOverlays[idx].isBold },
-                        set: { vm.settings.textOverlays[idx].isBold = $0; vm.commitDirectSettings("Toggle Text Bold") }
-                    ))
-                    .font(.caption2)
+                    Toggle("Bold", isOn: textOverlayBinding(id: overlayID, fallback: current.isBold, \.isBold, commitLabel: "Toggle Text Bold"))
+                        .font(.caption2)
                 }
             }
             .padding(8)

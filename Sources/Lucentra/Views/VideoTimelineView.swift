@@ -294,6 +294,8 @@ public struct VideoTimelineView: View {
             // Fine Segment Trim & Speed Strip for Active Segment
             if let seg = vm.selectedSegment,
                let idx = vm.settings.timeline.segments.firstIndex(where: { $0.id == seg.id }) {
+                let segID = seg.id
+                let segMaxDuration = seg.sourceDuration
                 HStack(spacing: 14) {
                     Text("Segment: \(seg.displayName)")
                         .font(.caption2.weight(.semibold))
@@ -306,13 +308,16 @@ public struct VideoTimelineView: View {
                             .foregroundStyle(.secondary)
                         Slider(
                             value: Binding(
-                                get: { vm.settings.timeline.segments[idx].trimStart },
+                                get: {
+                                    vm.settings.timeline.segments.first(where: { $0.id == segID })?.trimStart ?? seg.trimStart
+                                },
                                 set: { newVal in
-                                    let maxStart = max(0, vm.settings.timeline.segments[idx].trimEnd - 0.1)
-                                    vm.settings.timeline.segments[idx].trimStart = min(maxStart, max(0, newVal))
+                                    guard let i = vm.settings.timeline.segments.firstIndex(where: { $0.id == segID }) else { return }
+                                    let maxStart = max(0, vm.settings.timeline.segments[i].trimEnd - 0.1)
+                                    vm.settings.timeline.segments[i].trimStart = min(maxStart, max(0, newVal))
                                 }
                             ),
-                            in: 0...max(0.1, seg.sourceDuration - 0.1)
+                            in: 0...max(0.1, segMaxDuration - 0.1)
                         ) { editing in
                             if !editing { vm.commitDirectSettings("Trim Segment Start", coalesce: false) }
                         }
@@ -326,13 +331,16 @@ public struct VideoTimelineView: View {
                             .foregroundStyle(.secondary)
                         Slider(
                             value: Binding(
-                                get: { vm.settings.timeline.segments[idx].trimEnd },
+                                get: {
+                                    vm.settings.timeline.segments.first(where: { $0.id == segID })?.trimEnd ?? seg.trimEnd
+                                },
                                 set: { newVal in
-                                    let minEnd = vm.settings.timeline.segments[idx].trimStart + 0.1
-                                    vm.settings.timeline.segments[idx].trimEnd = max(minEnd, min(seg.sourceDuration, newVal))
+                                    guard let i = vm.settings.timeline.segments.firstIndex(where: { $0.id == segID }) else { return }
+                                    let minEnd = vm.settings.timeline.segments[i].trimStart + 0.1
+                                    vm.settings.timeline.segments[i].trimEnd = max(minEnd, min(segMaxDuration, newVal))
                                 }
                             ),
-                            in: 0.1...max(0.2, seg.sourceDuration)
+                            in: 0.1...max(0.2, segMaxDuration)
                         ) { editing in
                             if !editing { vm.commitDirectSettings("Trim Segment End", coalesce: false) }
                         }
@@ -346,8 +354,13 @@ public struct VideoTimelineView: View {
                             .foregroundStyle(.secondary)
                         Slider(
                             value: Binding(
-                                get: { vm.settings.timeline.segments[idx].speed },
-                                set: { vm.settings.timeline.segments[idx].speed = $0 }
+                                get: {
+                                    vm.settings.timeline.segments.first(where: { $0.id == segID })?.speed ?? seg.speed
+                                },
+                                set: { newVal in
+                                    guard let i = vm.settings.timeline.segments.firstIndex(where: { $0.id == segID }) else { return }
+                                    vm.settings.timeline.segments[i].speed = newVal
+                                }
                             ),
                             in: 0.25...4.0,
                             step: 0.25

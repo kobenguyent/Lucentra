@@ -174,6 +174,8 @@ public final class StudioViewModel: ObservableObject {
 
     public func loadPhoto(from url: URL, initialSettings: EditSettings) async {
         stopPlayback()
+        previewRenderTask?.cancel()
+        videoRebuildTask?.cancel()
         do {
             let fullImage = try await Task.detached(priority: .userInitiated) {
                 try PhotoExportService.loadCIImage(from: url)
@@ -188,6 +190,10 @@ public final class StudioViewModel: ObservableObject {
             self.originalFullCIImage = fullImage
             self.workingPreviewCIImage = Self.makeWorkingPreview(from: fullImage, maxEdge: 1800)
             self.subjectMask = nil
+            self.selectedRegionID = nil
+            self.selectedTextOverlayID = nil
+            self.selectedSegmentID = nil
+            self.activeDrawingStroke = nil
             self.settings = initialSettings
             self.history.reset(to: initialSettings, label: "Opened \(url.lastPathComponent)")
             self.activeTool = .select
@@ -210,6 +216,8 @@ public final class StudioViewModel: ObservableObject {
 
     public func loadMovie(from url: URL, initialSettings: EditSettings?) async {
         stopPlayback()
+        previewRenderTask?.cancel()
+        videoRebuildTask?.cancel()
         let meta = await MediaMetadata.inspectMovie(at: url)
         let duration = max(0.1, meta.durationSeconds ?? 1.0)
 
@@ -234,6 +242,11 @@ public final class StudioViewModel: ObservableObject {
         self.previewCGImage = nil
         self.originalPreviewCGImage = nil
         self.subjectMask = nil
+        self.selectedRegionID = nil
+        self.selectedTextOverlayID = nil
+        self.activeDrawingStroke = nil
+        self.filmstripThumbnails = []
+        self.audioWaveform = []
         self.settings = nextSettings
         self.selectedSegmentID = nextSettings.timeline.segments.first?.id
         self.history.reset(to: nextSettings, label: "Opened \(url.lastPathComponent)")

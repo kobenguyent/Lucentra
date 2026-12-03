@@ -250,192 +250,205 @@ public struct ExportSheetView: View {
 
     private var photoExportControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Card 1: Format & Quality
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Output Format")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if vm.photoExportOptions.format.supportsAlpha {
-                            specBadge("Alpha Channel")
-                        }
-                    }
+            photoFormatCard
+            photoMetadataCard
+        }
+    }
 
-                    // 7-Format Smooth Segmented Pill Bar
-                    HStack(spacing: 4) {
-                        ForEach(PhotoExportFormat.allCases) { fmt in
-                            let selected = vm.photoExportOptions.format == fmt
-                            let hoverKey = "fmt-\(fmt.id)"
-                            let hovered = hoveredID == hoverKey && !selected
-                            Button {
-                                withAnimation(smoothSpring) {
-                                    vm.photoExportOptions.format = fmt
-                                }
-                            } label: {
-                                Text(fmt.rawValue)
-                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(
-                                        selected
-                                            ? Color.orange
-                                            : (hovered ? Color.primary : Color.secondary)
-                                    )
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 30)
-                                    .background {
-                                        if selected {
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .fill(Color.orange.opacity(0.18))
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                        .strokeBorder(Color.orange.opacity(0.50), lineWidth: 1)
-                                                )
-                                                .matchedGeometryEffect(id: "activePhotoFormat", in: formatNamespace)
-                                        } else if hovered {
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .fill(Color.white.opacity(0.06))
-                                        }
-                                    }
-                                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            }
-                            .buttonStyle(ExportSheetPressButtonStyle(reduceMotion: reduceMotion))
-                            .onHover { hovering in
-                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
-                                    hoveredID = hovering ? hoverKey : (hoveredID == hoverKey ? nil : hoveredID)
-                                }
-                            }
-                        }
-                    }
-                    .padding(3)
-                    .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-                    )
-                    .animation(smoothSpring, value: vm.photoExportOptions.format)
-
-                    Text(vm.photoExportOptions.format.summary)
-                        .font(.system(size: 11))
+    private var photoFormatCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Output Format")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                }
-
-                if vm.photoExportOptions.format.supportsLossyQuality {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.07))
-                        .frame(height: 1)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Compression Quality")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(Int(vm.photoExportOptions.quality * 100))%")
-                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                .monospacedDigit()
-                                .foregroundStyle(.orange)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(Color.orange.opacity(0.14), in: Capsule())
-                        }
-                        Slider(value: $vm.photoExportOptions.quality, in: 0.2...1.0)
-                            .tint(.orange)
-                        HStack {
-                            Text("Smaller file")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.tertiary)
-                            Spacer()
-                            Text("Best quality")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.tertiary)
-                        }
+                    Spacer()
+                    if vm.photoExportOptions.format.supportsAlpha {
+                        specBadge("Alpha Channel")
                     }
                 }
+
+                // 7-Format Smooth Segmented Pill Bar
+                HStack(spacing: 4) {
+                    ForEach(PhotoExportFormat.allCases) { fmt in
+                        photoFormatPill(fmt)
+                    }
+                }
+                .padding(3)
+                .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                )
+                .animation(smoothSpring, value: vm.photoExportOptions.format)
+
+                Text(vm.photoExportOptions.format.summary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
-            .padding(14)
-            .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            )
 
-            // Card 2: Color, Resolution & Metadata
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Color Profile")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        StudioDropdown(
-                            selection: $vm.photoExportOptions.colorSpace,
-                            options: ExportColorSpace.allCases.map {
-                                StudioDropdownOption(title: $0.rawValue, value: $0)
-                            },
-                            height: 34,
-                            fontSize: 12.5
-                        )
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Resolution")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        StudioDropdown(
-                            selection: $vm.photoExportOptions.resizePreset,
-                            options: PhotoResizePreset.allCases.map {
-                                StudioDropdownOption(title: $0.rawValue, value: $0)
-                            },
-                            height: 34,
-                            fontSize: 12.5
-                        )
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if vm.photoExportOptions.resizePreset == .custom {
-                    HStack {
-                        Text("Max Edge (px)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        TextField("2048", value: $vm.photoExportOptions.customMaxEdge, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
-                            .frame(width: 100)
-                    }
-                    .padding(.top, 2)
-                }
-
+            if vm.photoExportOptions.format.supportsLossyQuality {
                 Rectangle()
                     .fill(Color.white.opacity(0.07))
                     .frame(height: 1)
 
-                HStack(spacing: 18) {
-                    Toggle("Preserve EXIF Metadata", isOn: $vm.photoExportOptions.preserveMetadata)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .font(.system(size: 12, weight: .medium))
-
-                    Spacer()
-
-                    Toggle("Strip GPS Location", isOn: $vm.photoExportOptions.stripGPS)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .font(.system(size: 12, weight: .medium))
-                        .disabled(!vm.photoExportOptions.preserveMetadata)
-                        .opacity(vm.photoExportOptions.preserveMetadata ? 1.0 : 0.45)
-                }
-                .tint(.orange)
+                photoQualityControl
             }
-            .padding(14)
-            .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            )
         }
+        .padding(14)
+        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private func photoFormatPill(_ fmt: PhotoExportFormat) -> some View {
+        let selected = vm.photoExportOptions.format == fmt
+        let hoverKey = "fmt-\(fmt.id)"
+        let hovered = hoveredID == hoverKey && !selected
+        return Button {
+            withAnimation(smoothSpring) {
+                vm.photoExportOptions.format = fmt
+            }
+        } label: {
+            Text(fmt.rawValue)
+                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(
+                    selected
+                        ? Color.orange
+                        : (hovered ? Color.primary : Color.secondary)
+                )
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.orange.opacity(0.18))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(Color.orange.opacity(0.50), lineWidth: 1)
+                            )
+                            .matchedGeometryEffect(id: "activePhotoFormat", in: formatNamespace)
+                    } else if hovered {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.white.opacity(0.06))
+                    }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(ExportSheetPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredID = hovering ? hoverKey : (hoveredID == hoverKey ? nil : hoveredID)
+            }
+        }
+    }
+
+    private var photoQualityControl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Compression Quality")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(Int(vm.photoExportOptions.quality * 100))%")
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Color.orange.opacity(0.14), in: Capsule())
+            }
+            Slider(value: $vm.photoExportOptions.quality, in: 0.2...1.0)
+                .tint(.orange)
+            HStack {
+                Text("Smaller file")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                Text("Best quality")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private var photoMetadataCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Color Profile")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    StudioDropdown(
+                        selection: $vm.photoExportOptions.colorSpace,
+                        options: ExportColorSpace.allCases.map {
+                            StudioDropdownOption(title: $0.rawValue, value: $0)
+                        },
+                        height: 34,
+                        fontSize: 12.5
+                    )
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Resolution")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    StudioDropdown(
+                        selection: $vm.photoExportOptions.resizePreset,
+                        options: PhotoResizePreset.allCases.map {
+                            StudioDropdownOption(title: $0.rawValue, value: $0)
+                        },
+                        height: 34,
+                        fontSize: 12.5
+                    )
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if vm.photoExportOptions.resizePreset == .custom {
+                HStack {
+                    Text("Max Edge (px)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    TextField("2048", value: $vm.photoExportOptions.customMaxEdge, format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(width: 100)
+                }
+                .padding(.top, 2)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(height: 1)
+
+            HStack(spacing: 18) {
+                Toggle("Preserve EXIF Metadata", isOn: $vm.photoExportOptions.preserveMetadata)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 12, weight: .medium))
+
+                Spacer()
+
+                Toggle("Strip GPS Location", isOn: $vm.photoExportOptions.stripGPS)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 12, weight: .medium))
+                    .disabled(!vm.photoExportOptions.preserveMetadata)
+                    .opacity(vm.photoExportOptions.preserveMetadata ? 1.0 : 0.45)
+            }
+            .tint(.orange)
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
     }
 
     // MARK: - Movie Export Controls

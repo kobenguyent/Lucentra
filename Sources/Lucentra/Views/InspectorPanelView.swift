@@ -316,127 +316,133 @@ public struct InspectorPanelView: View {
                 }
             })
 
-            // Custom .cube LUT Loader Card
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Label("Custom .cube 3D LUT", systemImage: "cube.transparent")
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Button("Import .cube") {
-                        vm.importCubeLUT()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .fixedSize()
-                }
-
-                if let lutName = vm.settings.customLUTName {
-                    HStack {
-                        Text(lutName)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.orange)
-                            .lineLimit(1)
-                        Spacer()
-                        Button {
-                            vm.clearCustomLUT()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    studioSlider("LUT Intensity", value: binding(\.lutIntensity), range: 0...1, defaultVal: 1.0, format: "%.0f%%", multiplier: 100, label: "LUT Intensity")
-                } else {
-                    Text("Load any DaVinci Resolve, Premiere, or Adobe standard .cube 3D LUT file.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            )
+            customLUTCard
 
             Divider().opacity(0.35)
 
             // Smooth Scrollable Preset Category Strip (never overflows sidebar)
             presetCategoryBar
 
-            let filtered = StudioPresetLibrary.all.filter { $0.category == selectedPresetCategory }
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 8),
-                    GridItem(.flexible(), spacing: 8)
-                ],
-                spacing: 8
-            ) {
-                ForEach(filtered) { preset in
-                    let isActive = vm.settings.activePresetID == preset.id
-                    let isHovered = hoveredPresetID == preset.id
+            presetGrid
+        }
+    }
+
+    private var customLUTCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Label("Custom .cube 3D LUT", systemImage: "cube.transparent")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Import .cube") {
+                    vm.importCubeLUT()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .fixedSize()
+            }
+
+            if let lutName = vm.settings.customLUTName {
+                HStack {
+                    Text(lutName)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                    Spacer()
                     Button {
-                        vm.applyPreset(preset)
+                        vm.clearCustomLUT()
                     } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Circle()
-                                    .fill(Color(hex: preset.accentHex))
-                                    .frame(width: 9, height: 9)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
-                                    )
-                                Spacer()
-                                if isActive {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                            Text(preset.name)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text(preset.subtitle)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
-                        .background(
-                            isActive
-                                ? Color.orange.opacity(0.16)
-                                : (isHovered ? Color.white.opacity(0.075) : Color.white.opacity(0.04)),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(
-                                    isActive
-                                        ? Color.orange.opacity(0.75)
-                                        : (isHovered ? Color.white.opacity(0.18) : Color.white.opacity(0.08)),
-                                    lineWidth: 1
-                                )
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
-                    .onHover { hovering in
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
-                            hoveredPresetID = hovering ? preset.id : (hoveredPresetID == preset.id ? nil : hoveredPresetID)
-                        }
+                    .buttonStyle(.plain)
+                }
+                studioSlider("LUT Intensity", value: binding(\.lutIntensity), range: 0...1, defaultVal: 1.0, format: "%.0f%%", multiplier: 100, label: "LUT Intensity")
+            } else {
+                Text("Load any DaVinci Resolve, Premiere, or Adobe standard .cube 3D LUT file.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private var presetGrid: some View {
+        let filtered = StudioPresetLibrary.all.filter { $0.category == selectedPresetCategory }
+        return LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 8),
+                GridItem(.flexible(), spacing: 8)
+            ],
+            spacing: 8
+        ) {
+            ForEach(filtered) { preset in
+                presetCard(preset)
+            }
+        }
+        .id(selectedPresetCategory)
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 3)))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selectedPresetCategory)
+    }
+
+    private func presetCard(_ preset: StudioLookPreset) -> some View {
+        let isActive = vm.settings.activePresetID == preset.id
+        let isHovered = hoveredPresetID == preset.id
+        let fillColor: Color = isActive
+            ? Color.orange.opacity(0.16)
+            : (isHovered ? Color.white.opacity(0.075) : Color.white.opacity(0.04))
+        let borderColor: Color = isActive
+            ? Color.orange.opacity(0.75)
+            : (isHovered ? Color.white.opacity(0.18) : Color.white.opacity(0.08))
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+        return Button {
+            vm.applyPreset(preset)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Circle()
+                        .fill(Color(hex: preset.accentHex))
+                        .frame(width: 9, height: 9)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                        )
+                    Spacer()
+                    if isActive {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
                     }
                 }
+                Text(preset.name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(preset.subtitle)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
-            .id(selectedPresetCategory)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 3)))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selectedPresetCategory)
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+            .background(fillColor, in: shape)
+            .overlay(shape.strokeBorder(borderColor, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredPresetID = hovering ? preset.id : (hoveredPresetID == preset.id ? nil : hoveredPresetID)
+            }
         }
     }
 
@@ -547,59 +553,7 @@ public struct InspectorPanelView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 7),
-                    GridItem(.flexible(), spacing: 7),
-                    GridItem(.flexible(), spacing: 7)
-                ],
-                spacing: 7
-            ) {
-                ForEach(CropAspectPreset.allCases) { preset in
-                    let active = vm.settings.cropAspectPreset == preset
-                    let hoverKey = "aspect-\(preset.id)"
-                    let hovered = hoveredControlID == hoverKey && !active
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                            vm.applyCropAspectPreset(preset)
-                        }
-                    } label: {
-                        Text(preset.rawValue)
-                            .font(.system(size: 12, weight: active ? .semibold : .medium))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .foregroundStyle(
-                                active
-                                    ? Color.orange
-                                    : (hovered ? Color.primary : Color.primary.opacity(0.84))
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 32)
-                            .background(
-                                active
-                                    ? Color.orange.opacity(0.18)
-                                    : Color.white.opacity(hovered ? 0.11 : 0.055),
-                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(
-                                        active
-                                            ? Color.orange.opacity(0.65)
-                                            : Color.white.opacity(hovered ? 0.20 : 0.10),
-                                        lineWidth: 1
-                                    )
-                            )
-                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
-                    .onHover { hovering in
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
-                            hoveredControlID = hovering ? hoverKey : (hoveredControlID == hoverKey ? nil : hoveredControlID)
-                        }
-                    }
-                }
-            }
+            aspectRatioGrid
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Composition Guide")
@@ -616,35 +570,87 @@ public struct InspectorPanelView: View {
 
             Divider().opacity(0.4)
 
-            // Rotate & Flip Quick Actions
-            HStack(spacing: 7) {
-                transformIconButton(id: "rotCCW", icon: "rotate.left", help: "Rotate 90° CCW") {
-                    vm.rotate90(clockwise: false)
-                }
-                transformIconButton(id: "rotCW", icon: "rotate.right", help: "Rotate 90° CW") {
-                    vm.rotate90(clockwise: true)
-                }
-                transformIconButton(
-                    id: "flipH",
-                    icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",
-                    isActive: vm.settings.flipHorizontal,
-                    help: "Flip Horizontal"
-                ) {
-                    vm.updateSettings("Flip Horizontal", coalesce: false) { $0.flipHorizontal.toggle() }
-                }
-                transformIconButton(
-                    id: "flipV",
-                    icon: "arrow.up.and.down.righttriangle.up.righttriangle.down",
-                    isActive: vm.settings.flipVertical,
-                    help: "Flip Vertical"
-                ) {
-                    vm.updateSettings("Flip Vertical", coalesce: false) { $0.flipVertical.toggle() }
-                }
-            }
+            transformQuickActionsRow
 
             studioSlider("Straighten", value: binding(\.straightenDegrees), range: -45...45, defaultVal: 0, format: "%+.1f°", label: "Straighten")
             studioSlider("Perspective H", value: binding(\.perspectiveHorizontal), range: -0.35...0.35, defaultVal: 0, format: "%+.2f", label: "Horizontal Keystone")
             studioSlider("Perspective V", value: binding(\.perspectiveVertical), range: -0.35...0.35, defaultVal: 0, format: "%+.2f", label: "Vertical Keystone")
+        }
+    }
+
+    private var aspectRatioGrid: some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 7),
+                GridItem(.flexible(), spacing: 7),
+                GridItem(.flexible(), spacing: 7)
+            ],
+            spacing: 7
+        ) {
+            ForEach(CropAspectPreset.allCases) { preset in
+                aspectRatioChip(preset)
+            }
+        }
+    }
+
+    private func aspectRatioChip(_ preset: CropAspectPreset) -> some View {
+        let active = vm.settings.cropAspectPreset == preset
+        let hoverKey = "aspect-\(preset.id)"
+        let hovered = hoveredControlID == hoverKey && !active
+        let fontWeight: Font.Weight = active ? .semibold : .medium
+        let textColor: Color = active ? .orange : (hovered ? .primary : Color.primary.opacity(0.84))
+        let fillColor: Color = active ? Color.orange.opacity(0.18) : Color.white.opacity(hovered ? 0.11 : 0.055)
+        let borderColor: Color = active ? Color.orange.opacity(0.65) : Color.white.opacity(hovered ? 0.20 : 0.10)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
+        return Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                vm.applyCropAspectPreset(preset)
+            }
+        } label: {
+            Text(preset.rawValue)
+                .font(.system(size: 12, weight: fontWeight))
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundStyle(textColor)
+                .frame(maxWidth: .infinity)
+                .frame(height: 32)
+                .background(fillColor, in: shape)
+                .overlay(shape.strokeBorder(borderColor, lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredControlID = hovering ? hoverKey : (hoveredControlID == hoverKey ? nil : hoveredControlID)
+            }
+        }
+    }
+
+    private var transformQuickActionsRow: some View {
+        HStack(spacing: 7) {
+            transformIconButton(id: "rotCCW", icon: "rotate.left", help: "Rotate 90° CCW") {
+                vm.rotate90(clockwise: false)
+            }
+            transformIconButton(id: "rotCW", icon: "rotate.right", help: "Rotate 90° CW") {
+                vm.rotate90(clockwise: true)
+            }
+            transformIconButton(
+                id: "flipH",
+                icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",
+                isActive: vm.settings.flipHorizontal,
+                help: "Flip Horizontal"
+            ) {
+                vm.updateSettings("Flip Horizontal", coalesce: false) { $0.flipHorizontal.toggle() }
+            }
+            transformIconButton(
+                id: "flipV",
+                icon: "arrow.up.and.down.righttriangle.up.righttriangle.down",
+                isActive: vm.settings.flipVertical,
+                help: "Flip Vertical"
+            ) {
+                vm.updateSettings("Flip Vertical", coalesce: false) { $0.flipVertical.toggle() }
+            }
         }
     }
 

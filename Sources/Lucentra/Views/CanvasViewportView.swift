@@ -52,11 +52,13 @@ public struct CheckerboardBackground: View {
 
 public struct CanvasViewportView: View {
     @ObservedObject public var vm: StudioViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var dragStartCropRect: NormalizedRect?
     @State private var dragStartRegionRect: NormalizedRect?
     @State private var newRegionDragOrigin: CGPoint?
     @State private var newRegionDragCurrent: CGPoint?
+    @State private var hoveredHUDAction: String?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -90,89 +92,158 @@ public struct CanvasViewportView: View {
                     .allowsHitTesting(false)
                 }
 
-                // Bottom-left active mode & zoom HUD
+                // Bottom active mode & zoom HUD
                 if vm.hasMediaLoaded {
                     VStack {
                         Spacer()
                         HStack(spacing: 10) {
                             if vm.isRenderingPreview || vm.isRebuildingVideo || vm.isGeneratingMask {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.mini)
+                                HStack(spacing: 8) {
+                                    ProgressView().controlSize(.small)
                                     Text(vm.isGeneratingMask ? "Isolating Subject…" : "Rendering…")
-                                        .font(.caption2)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.primary.opacity(0.9))
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
                                 .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.42), radius: 12, y: 4)
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
                             }
 
                             if vm.activeTool == .crop {
-                                HStack(spacing: 8) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "crop")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(.orange)
                                     Text("Drag crop box handles")
-                                        .font(.caption2.weight(.medium))
-                                    Button("Apply Crop") {
-                                        vm.activeTool = .select
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.primary.opacity(0.92))
+                                    hudCapsuleActionButton(
+                                        id: "applyCrop",
+                                        title: "Apply Crop",
+                                        tint: .orange
+                                    ) {
+                                        withAnimation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.88)) {
+                                            vm.activeTool = .select
+                                        }
                                         vm.triggerRenderForCurrentMedia(immediate: true)
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.mini)
-                                    .tint(.orange)
                                 }
-                                .padding(.horizontal, 10)
+                                .padding(.leading, 14)
+                                .padding(.trailing, 5)
                                 .padding(.vertical, 5)
                                 .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
+                                .transition(.opacity.combined(with: .offset(y: 6)))
                             }
 
                             if vm.activeTool == .region {
-                                HStack(spacing: 8) {
+                                HStack(spacing: 10) {
                                     Image(systemName: "viewfinder")
+                                        .font(.system(size: 12.5, weight: .semibold))
                                         .foregroundStyle(.cyan)
                                     Text(vm.mediaKind == .movie
-                                         ? "Drag on canvas to blur/edit Frame #\(vm.currentFrameNumber) only"
+                                         ? "Drag on canvas to edit Frame #\(vm.currentFrameNumber) only"
                                          : "Drag on canvas to add Blur / Regional Edit")
-                                        .font(.caption2.weight(.medium))
-                                    Button("Done") {
-                                        vm.activeTool = .select
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.primary.opacity(0.92))
+                                    hudCapsuleActionButton(
+                                        id: "regionDone",
+                                        title: "Done",
+                                        tint: .cyan
+                                    ) {
+                                        withAnimation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.88)) {
+                                            vm.activeTool = .select
+                                        }
                                     }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.mini)
-                                    .tint(.cyan)
                                 }
-                                .padding(.horizontal, 10)
+                                .padding(.leading, 14)
+                                .padding(.trailing, 5)
                                 .padding(.vertical, 5)
                                 .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
+                                .transition(.opacity.combined(with: .offset(y: 6)))
                             }
 
                             Spacer()
 
                             // Zoom pill
                             if vm.mediaKind == .photo {
-                                HStack(spacing: 6) {
-                                    Button { vm.zoomScale = max(0.25, vm.zoomScale - 0.25) } label: {
-                                        Image(systemName: "minus.magnifyingglass")
+                                HStack(spacing: 4) {
+                                    hudZoomIconButton(
+                                        id: "zoomOut",
+                                        icon: "minus.magnifyingglass",
+                                        help: "Zoom Out"
+                                    ) {
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                                            vm.zoomScale = max(0.25, vm.zoomScale - 0.25)
+                                        }
                                     }
-                                    .buttonStyle(.plain)
 
                                     Text("\(Int(vm.zoomScale * 100))%")
-                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                        .frame(width: 42)
+                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.primary.opacity(0.92))
+                                        .frame(minWidth: 48)
 
-                                    Button { vm.zoomScale = min(4.0, vm.zoomScale + 0.25) } label: {
-                                        Image(systemName: "plus.magnifyingglass")
+                                    hudZoomIconButton(
+                                        id: "zoomIn",
+                                        icon: "plus.magnifyingglass",
+                                        help: "Zoom In"
+                                    ) {
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                                            vm.zoomScale = min(4.0, vm.zoomScale + 0.25)
+                                        }
                                     }
-                                    .buttonStyle(.plain)
 
-                                    Button("Fit") { vm.zoomScale = 1.0 }
-                                        .buttonStyle(.plain)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.orange)
+                                    Rectangle()
+                                        .fill(Color.white.opacity(0.14))
+                                        .frame(width: 1, height: 16)
+                                        .padding(.horizontal, 4)
+
+                                    let fitHovered = hoveredHUDAction == "zoomFit"
+                                    Button {
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                                            vm.zoomScale = 1.0
+                                        }
+                                    } label: {
+                                        Text("Fit")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(.orange)
+                                            .padding(.horizontal, 11)
+                                            .padding(.vertical, 5)
+                                            .background(
+                                                Color.orange.opacity(fitHovered ? 0.24 : 0.14),
+                                                in: Capsule()
+                                            )
+                                            .overlay(
+                                                Capsule()
+                                                    .strokeBorder(Color.orange.opacity(fitHovered ? 0.45 : 0.25), lineWidth: 1)
+                                            )
+                                            .contentShape(Capsule())
+                                    }
+                                    .buttonStyle(CanvasHUDPressButtonStyle(reduceMotion: reduceMotion))
+                                    .onHover { hovering in
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                                            hoveredHUDAction = hovering ? "zoomFit" : (hoveredHUDAction == "zoomFit" ? nil : hoveredHUDAction)
+                                        }
+                                    }
+                                    .help("Reset Zoom to Fit")
                                 }
-                                .padding(.horizontal, 10)
+                                .padding(.leading, 6)
+                                .padding(.trailing, 5)
                                 .padding(.vertical, 5)
                                 .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
                             }
                         }
-                        .padding(14)
+                        .padding(16)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: vm.activeTool)
                     }
                 }
             }
@@ -762,9 +833,68 @@ public struct CanvasViewportView: View {
         return p
     }
 
+    private func hudCapsuleActionButton(
+        id: String,
+        title: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredHUDAction == id
+        return Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(tint == .cyan ? Color.black.opacity(0.9) : Color.white)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 6)
+                .background(tint.opacity(hovered ? 1.0 : 0.9), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(hovered ? 0.28 : 0.14), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(CanvasHUDPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredHUDAction = hovering ? id : (hoveredHUDAction == id ? nil : hoveredHUDAction)
+            }
+        }
+    }
+
+    private func hudZoomIconButton(
+        id: String,
+        icon: String,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredHUDAction == id
+        return Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hovered ? Color.primary : Color.primary.opacity(0.82))
+                .frame(width: 28, height: 28)
+                .background(hovered ? Color.white.opacity(0.12) : Color.clear, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(CanvasHUDPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredHUDAction = hovering ? id : (hoveredHUDAction == id ? nil : hoveredHUDAction)
+            }
+        }
+        .help(help)
+    }
+
     private func aspectFitSize(content: CGSize, container: CGSize) -> CGSize {
         guard content.width > 0, content.height > 0 else { return container }
         let scale = min(container.width / content.width, container.height / content.height)
         return CGSize(width: max(40, content.width * scale), height: max(40, content.height * scale))
+    }
+}
+
+private struct CanvasHUDPressButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

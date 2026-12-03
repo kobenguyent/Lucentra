@@ -5,7 +5,12 @@ import LucentraCore
 public struct StudioWorkspaceView: View {
     @ObservedObject public var vm: StudioViewModel
     @ObservedObject public var updater: AppUpdateManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var toolRailNamespace
     @State private var isDropTargeted = false
+    @State private var hoveredTool: StudioToolMode?
+    @State private var hoveredQuickAction: String?
+    @State private var hoveredToolbarItem: String?
 
     public init(vm: StudioViewModel, updater: AppUpdateManager) {
         self.vm = vm
@@ -20,7 +25,6 @@ public struct StudioWorkspaceView: View {
                 if vm.hasMediaLoaded {
                     HStack(spacing: 0) {
                         leftToolRail
-                        Divider()
 
                         VStack(spacing: 0) {
                             CanvasViewportView(vm: vm)
@@ -34,7 +38,8 @@ public struct StudioWorkspaceView: View {
                         Divider()
 
                         InspectorPanelView(vm: vm)
-                            .frame(width: 320)
+                            .frame(width: 340)
+                            .clipped()
                     }
                 } else {
                     welcomeLobbyView
@@ -102,11 +107,11 @@ public struct StudioWorkspaceView: View {
     // MARK: - Top Studio Toolbar
 
     private var topStudioToolbar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             // Brand Badge
             HStack(spacing: 8) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [Color.orange, Color.pink, Color.cyan],
@@ -114,242 +119,470 @@ public struct StudioWorkspaceView: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(width: 24, height: 24)
+                        .frame(width: 26, height: 26)
                     Image(systemName: "camera.aperture")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(.white)
                 }
                 Text("LUCENTRA")
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
                     .tracking(1.4)
             }
+            .padding(.trailing, 2)
 
-            Divider().frame(height: 18)
+            toolbarDivider
 
-            Button {
+            toolbarPillButton(
+                id: "open",
+                title: "Open",
+                icon: "folder",
+                help: "Open Photo, Movie, or Project (⌘O)"
+            ) {
                 vm.presentOpenPanel()
-            } label: {
-                Label("Open", systemImage: "folder")
-                    .font(.caption.weight(.medium))
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
 
             if vm.hasMediaLoaded {
-                Button {
+                toolbarIconButton(
+                    id: "save",
+                    icon: "square.and.arrow.down",
+                    help: "Save .lucentra Non-Destructive Project (⌘S)"
+                ) {
                     vm.saveProjectPanel()
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Save .lucentra Non-Destructive Project (⌘S)")
 
-                Divider().frame(height: 18)
+                toolbarDivider
 
-                // Undo / Redo
-                Button { vm.undo() } label: {
-                    Image(systemName: "arrow.uturn.backward")
+                // Undo / Redo grouped pair
+                HStack(spacing: 2) {
+                    toolbarIconButton(
+                        id: "undo",
+                        icon: "arrow.uturn.backward",
+                        isDisabled: !vm.history.canUndo,
+                        help: vm.history.undoLabel.map { "Undo \($0) (⌘Z)" } ?? "Undo (⌘Z)"
+                    ) {
+                        vm.undo()
+                    }
+
+                    toolbarIconButton(
+                        id: "redo",
+                        icon: "arrow.uturn.forward",
+                        isDisabled: !vm.history.canRedo,
+                        help: vm.history.redoLabel.map { "Redo \($0) (⇧⌘Z)" } ?? "Redo (⇧⌘Z)"
+                    ) {
+                        vm.redo()
+                    }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!vm.history.canUndo)
-                .help(vm.history.undoLabel.map { "Undo \($0) (⌘Z)" } ?? "Undo (⌘Z)")
 
-                Button { vm.redo() } label: {
-                    Image(systemName: "arrow.uturn.forward")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!vm.history.canRedo)
-                .help(vm.history.redoLabel.map { "Redo \($0) (⇧⌘Z)" } ?? "Redo (⇧⌘Z)")
-
-                Divider().frame(height: 18)
+                toolbarDivider
 
                 // Before/After Compare & Histogram HUD toggles
                 if vm.mediaKind == .photo {
-                    Toggle(isOn: $vm.showBeforeAfterSplit) {
-                        Label("Split", systemImage: "rectangle.split.2x1")
-                            .font(.caption)
+                    toolbarPillButton(
+                        id: "split",
+                        title: "Split",
+                        icon: "rectangle.split.2x1",
+                        isActive: vm.showBeforeAfterSplit,
+                        activeTint: .orange,
+                        help: "Before / After Split-Screen Comparison (⌘\\)"
+                    ) {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                            vm.showBeforeAfterSplit.toggle()
+                        }
                     }
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    .tint(.orange)
-                    .help("Before / After Split-Screen Comparison")
 
-                    Button {
-                        vm.isHoldingCompareOriginal.toggle()
-                    } label: {
-                        Label(vm.isHoldingCompareOriginal ? "Original" : "Compare", systemImage: "eye")
-                            .font(.caption)
+                    toolbarPillButton(
+                        id: "compare",
+                        title: vm.isHoldingCompareOriginal ? "Original" : "Compare",
+                        icon: "eye",
+                        isActive: vm.isHoldingCompareOriginal,
+                        activeTint: .orange,
+                        help: "Toggle Original vs Edited Comparison"
+                    ) {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                            vm.isHoldingCompareOriginal.toggle()
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(vm.isHoldingCompareOriginal ? .orange : nil)
                 }
 
-                Toggle(isOn: $vm.showHistogramOverlay) {
-                    Image(systemName: "chart.bar.xaxis")
+                toolbarIconButton(
+                    id: "histogram",
+                    icon: "chart.bar.xaxis",
+                    isActive: vm.showHistogramOverlay,
+                    activeTint: .cyan,
+                    help: "Toggle Live RGB Histogram HUD (⌥⌘H)"
+                ) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        vm.showHistogramOverlay.toggle()
+                    }
                 }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .tint(.cyan)
-                .help("Toggle Live RGB Histogram HUD")
 
                 if let meta = vm.metadata {
                     Text("\(meta.fileName) · \(meta.dimensionsText)")
-                        .font(.caption2.monospaced())
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .padding(.leading, 4)
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             // Auto-Update Status Button
-            Button {
+            toolbarPillButton(
+                id: "update",
+                title: updater.status.hasUpdateBadge ? "Update Ready" : "v\(updater.currentVersion.description)",
+                icon: updater.status.hasUpdateBadge ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath",
+                isActive: updater.status.hasUpdateBadge,
+                activeTint: .orange,
+                isMonospaced: !updater.status.hasUpdateBadge,
+                help: "Check GitHub Releases for Updates"
+            ) {
                 vm.showUpdateSheet = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: updater.status.hasUpdateBadge ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath")
-                        .foregroundStyle(updater.status.hasUpdateBadge ? Color.orange : Color.secondary)
-                    if updater.status.hasUpdateBadge {
-                        Text("Update Ready")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.orange)
-                    } else {
-                        Text("v\(updater.currentVersion.description)")
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help("Check GitHub Releases for Updates")
 
             if vm.hasMediaLoaded {
+                let exportHovered = hoveredToolbarItem == "export"
                 Button {
                     vm.showExportSheet = true
                 } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
-                        .font(.caption.weight(.bold))
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("Export")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
+                    .background(
+                        Color.orange.opacity(exportHovered ? 1.0 : 0.9),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.white.opacity(exportHovered ? 0.28 : 0.16), lineWidth: 1)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .controlSize(.small)
+                .buttonStyle(ToolRailPressButtonStyle(reduceMotion: reduceMotion))
+                .onHover { hovering in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                        hoveredToolbarItem = hovering ? "export" : (hoveredToolbarItem == "export" ? nil : hoveredToolbarItem)
+                    }
+                }
                 .help("Export Edited Photo or Movie (⇧⌘E)")
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Color(red: 0.11, green: 0.118, blue: 0.145))
+        .padding(.vertical, 10)
+        .background(Color(red: 0.092, green: 0.098, blue: 0.120))
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
         }
     }
 
+    private var toolbarDivider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.10))
+            .frame(width: 1, height: 18)
+            .padding(.horizontal, 2)
+    }
+
+    private func toolbarPillButton(
+        id: String,
+        title: String,
+        icon: String,
+        isActive: Bool = false,
+        activeTint: Color = .orange,
+        isMonospaced: Bool = false,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredToolbarItem == id
+        return Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(title)
+                    .font(
+                        isMonospaced
+                            ? .system(size: 11.5, weight: .medium, design: .monospaced)
+                            : .system(size: 12, weight: isActive ? .semibold : .medium)
+                    )
+            }
+            .foregroundStyle(
+                isActive
+                    ? activeTint
+                    : (hovered ? Color.primary : Color.primary.opacity(0.84))
+            )
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(
+                isActive
+                    ? activeTint.opacity(hovered ? 0.24 : 0.17)
+                    : Color.white.opacity(hovered ? 0.12 : 0.065),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        isActive
+                            ? activeTint.opacity(0.55)
+                            : Color.white.opacity(hovered ? 0.18 : 0.10),
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(ToolRailPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredToolbarItem = hovering ? id : (hoveredToolbarItem == id ? nil : hoveredToolbarItem)
+            }
+        }
+        .help(help)
+    }
+
+    private func toolbarIconButton(
+        id: String,
+        icon: String,
+        isActive: Bool = false,
+        activeTint: Color = .orange,
+        isDisabled: Bool = false,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredToolbarItem == id && !isDisabled
+        return Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(
+                    isDisabled
+                        ? Color.secondary.opacity(0.32)
+                        : (isActive ? activeTint : (hovered ? Color.primary : Color.primary.opacity(0.84)))
+                )
+                .frame(width: 32, height: 30)
+                .background(
+                    isActive
+                        ? activeTint.opacity(hovered ? 0.24 : 0.17)
+                        : Color.white.opacity(isDisabled ? 0.035 : (hovered ? 0.12 : 0.065)),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(
+                            isActive
+                                ? activeTint.opacity(0.55)
+                                : Color.white.opacity(isDisabled ? 0.05 : (hovered ? 0.18 : 0.10)),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(ToolRailPressButtonStyle(reduceMotion: reduceMotion))
+        .disabled(isDisabled)
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredToolbarItem = hovering ? id : (hoveredToolbarItem == id ? nil : hoveredToolbarItem)
+            }
+        }
+        .help(help)
+    }
+
     // MARK: - Left Quick Tool Rail
 
+    private var toolRailAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.88)
+    }
+
     private var leftToolRail: some View {
-        VStack(spacing: 8) {
-            ForEach(StudioToolMode.allCases) { tool in
-                let active = vm.activeTool == tool
-                Button {
-                    let prevWasCrop = vm.activeTool == .crop
-                    vm.activeTool = tool
-                    if tool == .crop {
-                        vm.activeInspectorTab = .transform
-                        vm.triggerRenderForCurrentMedia(immediate: true)
-                    } else if prevWasCrop {
-                        vm.triggerRenderForCurrentMedia(immediate: true)
+        VStack(spacing: 6) {
+            // Mode Tools
+            VStack(spacing: 4) {
+                ForEach(StudioToolMode.allCases) { tool in
+                    let active = vm.activeTool == tool
+                    let hovered = hoveredTool == tool && !active
+
+                    Button {
+                        selectTool(tool)
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: tool.icon)
+                                .font(.system(size: 14.5, weight: active ? .semibold : .medium))
+                                .symbolRenderingMode(.hierarchical)
+                            Text(tool.rawValue)
+                                .font(.system(size: 9.5, weight: active ? .semibold : .medium))
+                                .lineLimit(1)
+                        }
+                        .frame(width: 48, height: 44)
+                        .foregroundStyle(
+                            active
+                                ? Color.orange
+                                : (hovered ? Color.primary.opacity(0.92) : Color.secondary)
+                        )
+                        .background {
+                            if active {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Color.orange.opacity(0.16))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .strokeBorder(Color.orange.opacity(0.38), lineWidth: 1)
+                                    )
+                                    .matchedGeometryEffect(id: "activeToolPill", in: toolRailNamespace)
+                            } else if hovered {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Color.white.opacity(0.06))
+                            }
+                        }
+                        .overlay(alignment: .leading) {
+                            if active {
+                                Capsule()
+                                    .fill(Color.orange)
+                                    .frame(width: 2.5, height: 18)
+                                    .offset(x: -5)
+                                    .matchedGeometryEffect(id: "activeToolIndicator", in: toolRailNamespace)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
-                    if tool == .region || tool == .draw || tool == .text {
-                        vm.activeInspectorTab = .layers
+                    .buttonStyle(ToolRailPressButtonStyle(reduceMotion: reduceMotion))
+                    .onHover { isHovering in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                            hoveredTool = isHovering ? tool : (hoveredTool == tool ? nil : hoveredTool)
+                        }
                     }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tool.icon)
-                            .font(.system(size: 15, weight: .medium))
-                        Text(tool.rawValue)
-                            .font(.system(size: 9))
-                    }
-                    .frame(width: 46, height: 46)
-                    .background(active ? Color.orange.opacity(0.24) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
-                    .foregroundStyle(active ? Color.orange : Color.secondary)
+                    .help(tool.rawValue)
+                    .accessibilityLabel(tool.rawValue)
+                    .accessibilityAddTraits(active ? [.isSelected] : [])
                 }
-                .buttonStyle(.plain)
+            }
+            .animation(toolRailAnimation, value: vm.activeTool)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+
+            // Quick Actions
+            VStack(spacing: 4) {
+                quickRailButton(
+                    id: "auto",
+                    title: "Auto",
+                    icon: "wand.and.stars",
+                    help: "Smart Auto-Enhance (⇧⌘A)",
+                    hoverTint: .orange
+                ) {
+                    vm.autoEnhance()
+                }
+
+                quickRailButton(
+                    id: "copy",
+                    title: "Copy",
+                    icon: "doc.on.doc",
+                    help: "Copy Edit Adjustments (⌥⌘C)"
+                ) {
+                    vm.copyAdjustments()
+                }
+
+                quickRailButton(
+                    id: "paste",
+                    title: "Paste",
+                    icon: "doc.on.clipboard",
+                    help: "Paste Edit Adjustments (⌥⌘V)",
+                    isDisabled: vm.clipboardSettings == nil
+                ) {
+                    vm.pasteAdjustments()
+                }
             }
 
-            Divider().padding(.horizontal, 8)
+            Spacer(minLength: 8)
 
-            Button {
-                vm.autoEnhance()
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 14))
-                    Text("Auto")
-                        .font(.system(size: 9))
-                }
-                .frame(width: 46, height: 44)
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Smart Auto-Enhance")
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 2)
 
-            Button {
-                vm.copyAdjustments()
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 13))
-                    Text("Copy")
-                        .font(.system(size: 9))
-                }
-                .frame(width: 46, height: 42)
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Copy Edit Adjustments")
-
-            Button {
-                vm.pasteAdjustments()
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "doc.on.clipboard")
-                        .font(.system(size: 13))
-                    Text("Paste")
-                        .font(.system(size: 9))
-                }
-                .frame(width: 46, height: 42)
-                .foregroundStyle(vm.clipboardSettings == nil ? .quaternary : .secondary)
-            }
-            .buttonStyle(.plain)
-            .disabled(vm.clipboardSettings == nil)
-            .help("Paste Edit Adjustments")
-
-            Spacer()
-
-            Button {
+            quickRailButton(
+                id: "reset",
+                title: "Reset",
+                icon: "arrow.counterclockwise",
+                help: "Reset All Visual Adjustments",
+                hoverTint: .red
+            ) {
                 vm.resetAllEdits()
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 13))
-                    Text("Reset")
-                        .font(.system(size: 9))
-                }
-                .frame(width: 46, height: 44)
-                .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .help("Reset All Visual Adjustments")
         }
         .padding(.vertical, 10)
-        .frame(width: 58)
-        .background(Color(red: 0.095, green: 0.102, blue: 0.125))
+        .frame(width: 62)
+        .background(Color(red: 0.082, green: 0.088, blue: 0.108))
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(width: 1)
+        }
+    }
+
+    private func selectTool(_ tool: StudioToolMode) {
+        let prevWasCrop = vm.activeTool == .crop
+        withAnimation(toolRailAnimation) {
+            vm.activeTool = tool
+            if tool == .crop {
+                vm.activeInspectorTab = .transform
+            } else if tool == .region || tool == .draw || tool == .text {
+                vm.activeInspectorTab = .layers
+            }
+        }
+        if tool == .crop || prevWasCrop {
+            vm.triggerRenderForCurrentMedia(immediate: true)
+        }
+    }
+
+    private func quickRailButton(
+        id: String,
+        title: String,
+        icon: String,
+        help: String,
+        isDisabled: Bool = false,
+        hoverTint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredQuickAction == id && !isDisabled
+        let fg: Color = {
+            if isDisabled { return Color.secondary.opacity(0.32) }
+            if hovered { return hoverTint?.opacity(0.92) ?? Color.primary.opacity(0.92) }
+            return Color.secondary
+        }()
+        let bg: Color = {
+            if !hovered { return Color.clear }
+            return (hoverTint ?? Color.white).opacity(hoverTint == nil ? 0.06 : 0.14)
+        }()
+
+        return Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                Text(title)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .lineLimit(1)
+            }
+            .frame(width: 48, height: 42)
+            .foregroundStyle(fg)
+            .background(bg, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(ToolRailPressButtonStyle(reduceMotion: reduceMotion))
+        .disabled(isDisabled)
+        .onHover { isHovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredQuickAction = isHovering ? id : (hoveredQuickAction == id ? nil : hoveredQuickAction)
+            }
+        }
+        .help(help)
+        .accessibilityLabel(title)
     }
 
     // MARK: - Welcome Studio Lobby
@@ -487,5 +720,17 @@ public struct StudioWorkspaceView: View {
             }
         }
         return true
+    }
+}
+
+// MARK: - Tactile Tool Rail Button Style
+
+private struct ToolRailPressButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

@@ -105,7 +105,8 @@ public struct ColorWheelControl: View {
                     onCommit()
                 }
             }
-            .frame(width: 78, height: 78)
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: 84)
 
             // Luminance trim wheel
             Slider(value: $offset.luminance, in: -0.6...0.6) { editing in
@@ -115,6 +116,11 @@ public struct ColorWheelControl: View {
             .tint(.orange)
         }
         .padding(6)
-        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity)
+        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+        )
     }
 }

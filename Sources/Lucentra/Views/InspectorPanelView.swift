@@ -3,7 +3,15 @@ import LucentraCore
 
 public struct InspectorPanelView: View {
     @ObservedObject public var vm: StudioViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabNamespace
+    @Namespace private var categoryNamespace
+
     @State private var selectedPresetCategory: PresetCategory = .cinema
+    @State private var hoveredTab: InspectorTab?
+    @State private var hoveredCategory: PresetCategory?
+    @State private var hoveredPresetID: String?
+    @State private var hoveredControlID: String?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -17,68 +25,159 @@ public struct InspectorPanelView: View {
         }
     }
 
+    private var tabAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.88)
+    }
+
+    private var contentTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 4)),
+            removal: .opacity
+        )
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
-            // Inspector Tab Strip
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(visibleTabs) { tab in
-                        let selected = vm.activeInspectorTab == tab
-                        Button {
-                            vm.activeInspectorTab = tab
-                            if tab == .transform {
-                                vm.activeTool = .crop
-                                vm.triggerRenderForCurrentMedia(immediate: true)
-                            } else if vm.activeTool == .crop {
-                                vm.activeTool = .select
-                                vm.triggerRenderForCurrentMedia(immediate: true)
-                            }
-                        } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(tab.rawValue)
-                                    .font(.system(size: 9.5, weight: .medium))
-                            }
-                            .frame(width: 44, height: 40)
-                            .background(selected ? Color.orange.opacity(0.22) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                            .foregroundStyle(selected ? Color.orange : Color.secondary)
-                        }
-                        .buttonStyle(.plain)
+            inspectorTabBar
+
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Color.clear
+                            .frame(height: 0)
+                            .id("inspectorTopAnchor")
+
+                        activeTabContent
+                            .id(vm.activeInspectorTab)
+                            .transition(contentTransition)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .onChange(of: vm.activeInspectorTab) { _, _ in
+                    scrollProxy.scrollTo("inspectorTopAnchor", anchor: .top)
+                }
             }
-            .background(Color.black.opacity(0.22))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: vm.activeInspectorTab)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.098, green: 0.104, blue: 0.126))
+        .clipped()
+    }
 
-            Divider()
+    // MARK: - Smooth Full-Fit Inspector Tab Bar
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    switch vm.activeInspectorTab {
-                    case .light:
-                        lightSection
-                    case .color:
-                        colorSection
-                    case .looks:
-                        looksSection
-                    case .optics:
-                        opticsSection
-                    case .transform:
-                        transformSection
-                    case .layers:
-                        layersSection
-                    case .timelineAudio:
-                        audioAndMovieSection
-                    case .scopes:
-                        scopesAndHistorySection
+    private var inspectorTabBar: some View {
+        HStack(spacing: 2) {
+            ForEach(visibleTabs) { tab in
+                let selected = vm.activeInspectorTab == tab
+                let hovered = hoveredTab == tab && !selected
+
+                Button {
+                    selectTab(tab)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                            .symbolRenderingMode(.hierarchical)
+                        Text(tab.rawValue)
+                            .font(.system(size: 9.5, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .foregroundStyle(
+                        selected
+                            ? Color.orange
+                            : (hovered ? Color.primary.opacity(0.9) : Color.secondary)
+                    )
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.orange.opacity(0.16))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(Color.orange.opacity(0.38), lineWidth: 1)
+                                )
+                                .matchedGeometryEffect(id: "activeInspectorTabPill", in: tabNamespace)
+                        } else if hovered {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.06))
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if selected {
+                            Capsule()
+                                .fill(Color.orange)
+                                .frame(width: 16, height: 2)
+                                .padding(.bottom, 2)
+                                .matchedGeometryEffect(id: "activeInspectorTabBar", in: tabNamespace)
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+                .onHover { isHovering in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                        hoveredTab = isHovering ? tab : (hoveredTab == tab ? nil : hoveredTab)
                     }
                 }
-                .padding(14)
+                .help(tab.rawValue)
+                .accessibilityLabel(tab.rawValue)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
-        .background(Color(red: 0.11, green: 0.118, blue: 0.145))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .background(Color(red: 0.082, green: 0.088, blue: 0.108))
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+        }
+        .animation(tabAnimation, value: vm.activeInspectorTab)
+    }
+
+    private func selectTab(_ tab: InspectorTab) {
+        guard vm.activeInspectorTab != tab else { return }
+        let needsRender = tab == .transform || vm.activeTool == .crop
+        withAnimation(tabAnimation) {
+            vm.activeInspectorTab = tab
+            if tab == .transform {
+                vm.activeTool = .crop
+            } else if vm.activeTool == .crop {
+                vm.activeTool = .select
+            }
+        }
+        if needsRender {
+            vm.triggerRenderForCurrentMedia(immediate: true)
+        }
+    }
+
+    @ViewBuilder
+    private var activeTabContent: some View {
+        switch vm.activeInspectorTab {
+        case .light:
+            lightSection
+        case .color:
+            colorSection
+        case .looks:
+            looksSection
+        case .optics:
+            opticsSection
+        case .transform:
+            transformSection
+        case .layers:
+            layersSection
+        case .timelineAudio:
+            audioAndMovieSection
+        case .scopes:
+            scopesAndHistorySection
+        }
     }
 
     // MARK: - 1. Light & Tone Curve
@@ -89,19 +188,35 @@ public struct InspectorPanelView: View {
                 vm.updateSettings("Reset Light", coalesce: false) { $0.resetLight() }
             })
 
+            let autoHovered = hoveredControlID == "autoEnhance"
             Button {
                 vm.autoEnhance()
             } label: {
-                HStack {
+                HStack(spacing: 6) {
                     Image(systemName: "wand.and.stars")
+                        .font(.system(size: 12.5, weight: .semibold))
                     Text("Smart Auto-Enhance")
-                        .fontWeight(.semibold)
+                        .font(.system(size: 12.5, weight: .semibold))
                 }
+                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .frame(height: 34)
+                .background(
+                    Color.orange.opacity(autoHovered ? 1.0 : 0.9),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.white.opacity(autoHovered ? 0.28 : 0.16), lineWidth: 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.orange)
+            .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+            .onHover { hovering in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                    hoveredControlID = hovering ? "autoEnhance" : (hoveredControlID == "autoEnhance" ? nil : hoveredControlID)
+                }
+            }
 
             studioSlider("Exposure", value: binding(\.exposure), range: -4.0...4.0, defaultVal: 0.0, format: "%+.2f EV", label: "Exposure")
             studioSlider("Contrast", value: binding(\.contrast), range: 0.35...1.85, defaultVal: 1.0, format: "%.2f", label: "Contrast")
@@ -203,15 +318,17 @@ public struct InspectorPanelView: View {
 
             // Custom .cube LUT Loader Card
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
+                HStack(spacing: 8) {
                     Label("Custom .cube 3D LUT", systemImage: "cube.transparent")
                         .font(.caption.weight(.semibold))
-                    Spacer()
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
                     Button("Import .cube") {
                         vm.importCubeLUT()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
+                    .fixedSize()
                 }
 
                 if let lutName = vm.settings.customLUTName {
@@ -234,34 +351,45 @@ public struct InspectorPanelView: View {
                     Text("Load any DaVinci Resolve, Premiere, or Adobe standard .cube 3D LUT file.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(10)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            )
 
-            Divider().opacity(0.4)
+            Divider().opacity(0.35)
 
-            // Preset Category Picker
-            Picker("Category", selection: $selectedPresetCategory) {
-                ForEach(PresetCategory.allCases) { cat in
-                    Text(cat.rawValue).tag(cat)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            // Smooth Scrollable Preset Category Strip (never overflows sidebar)
+            presetCategoryBar
 
             let filtered = StudioPresetLibrary.all.filter { $0.category == selectedPresetCategory }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8)
+                ],
+                spacing: 8
+            ) {
                 ForEach(filtered) { preset in
                     let isActive = vm.settings.activePresetID == preset.id
+                    let isHovered = hoveredPresetID == preset.id
                     Button {
                         vm.applyPreset(preset)
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 5) {
                             HStack {
                                 Circle()
                                     .fill(Color(hex: preset.accentHex))
                                     .frame(width: 9, height: 9)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                                    )
                                 Spacer()
                                 if isActive {
                                     Image(systemName: "checkmark.circle.fill")
@@ -274,24 +402,99 @@ public struct InspectorPanelView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Text(preset.subtitle)
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(2)
+                                .multilineTextAlignment(.leading)
                         }
-                        .padding(9)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
                         .background(
-                            isActive ? Color.orange.opacity(0.18) : Color.white.opacity(0.04),
-                            in: RoundedRectangle(cornerRadius: 9)
+                            isActive
+                                ? Color.orange.opacity(0.16)
+                                : (isHovered ? Color.white.opacity(0.075) : Color.white.opacity(0.04)),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 9)
-                                .strokeBorder(isActive ? Color.orange : Color.white.opacity(0.08), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(
+                                    isActive
+                                        ? Color.orange.opacity(0.75)
+                                        : (isHovered ? Color.white.opacity(0.18) : Color.white.opacity(0.08)),
+                                    lineWidth: 1
+                                )
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+                    .onHover { hovering in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                            hoveredPresetID = hovering ? preset.id : (hoveredPresetID == preset.id ? nil : hoveredPresetID)
+                        }
+                    }
                 }
             }
+            .id(selectedPresetCategory)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 3)))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selectedPresetCategory)
+        }
+    }
+
+    private var presetCategoryBar: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(PresetCategory.allCases) { cat in
+                        let selected = selectedPresetCategory == cat
+                        let hovered = hoveredCategory == cat && !selected
+                        Button {
+                            withAnimation(tabAnimation) {
+                                selectedPresetCategory = cat
+                                proxy.scrollTo(cat, anchor: .center)
+                            }
+                        } label: {
+                            Text(cat.rawValue)
+                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                .foregroundStyle(
+                                    selected
+                                        ? Color.orange
+                                        : (hovered ? Color.primary.opacity(0.9) : Color.secondary)
+                                )
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background {
+                                    if selected {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(Color.orange.opacity(0.18))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                    .strokeBorder(Color.orange.opacity(0.42), lineWidth: 1)
+                                            )
+                                            .matchedGeometryEffect(id: "activePresetCategory", in: categoryNamespace)
+                                    } else if hovered {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(Color.white.opacity(0.06))
+                                    }
+                                }
+                                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+                        .id(cat)
+                        .onHover { hovering in
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                                hoveredCategory = hovering ? cat : (hoveredCategory == cat ? nil : hoveredCategory)
+                            }
+                        }
+                    }
+                }
+                .padding(3)
+            }
+            .background(Color.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+            )
+            .animation(tabAnimation, value: selectedPresetCategory)
         }
     }
 
@@ -344,60 +547,99 @@ public struct InspectorPanelView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 7),
+                    GridItem(.flexible(), spacing: 7),
+                    GridItem(.flexible(), spacing: 7)
+                ],
+                spacing: 7
+            ) {
                 ForEach(CropAspectPreset.allCases) { preset in
                     let active = vm.settings.cropAspectPreset == preset
-                    Button(preset.rawValue) {
-                        vm.applyCropAspectPreset(preset)
+                    let hoverKey = "aspect-\(preset.id)"
+                    let hovered = hoveredControlID == hoverKey && !active
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                            vm.applyCropAspectPreset(preset)
+                        }
+                    } label: {
+                        Text(preset.rawValue)
+                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .foregroundStyle(
+                                active
+                                    ? Color.orange
+                                    : (hovered ? Color.primary : Color.primary.opacity(0.84))
+                            )
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 32)
+                            .background(
+                                active
+                                    ? Color.orange.opacity(0.18)
+                                    : Color.white.opacity(hovered ? 0.11 : 0.055),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(
+                                        active
+                                            ? Color.orange.opacity(0.65)
+                                            : Color.white.opacity(hovered ? 0.20 : 0.10),
+                                        lineWidth: 1
+                                    )
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    .buttonStyle(.bordered)
-                    .tint(active ? .orange : .secondary)
-                    .controlSize(.small)
+                    .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+                    .onHover { hovering in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                            hoveredControlID = hovering ? hoverKey : (hoveredControlID == hoverKey ? nil : hoveredControlID)
+                        }
+                    }
                 }
             }
 
-            Picker("Composition Guide", selection: $vm.cropGridGuide) {
-                ForEach(CropGridGuide.allCases) { guide in
-                    Text(guide.rawValue).tag(guide)
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Composition Guide")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                StudioDropdown(
+                    selection: $vm.cropGridGuide,
+                    options: CropGridGuide.allCases.map {
+                        StudioDropdownOption(title: $0.rawValue, value: $0)
+                    }
+                )
             }
-            .font(.caption)
 
             Divider().opacity(0.4)
 
             // Rotate & Flip Quick Actions
-            HStack(spacing: 8) {
-                Button { vm.rotate90(clockwise: false) } label: {
-                    Image(systemName: "rotate.left").frame(maxWidth: .infinity)
+            HStack(spacing: 7) {
+                transformIconButton(id: "rotCCW", icon: "rotate.left", help: "Rotate 90° CCW") {
+                    vm.rotate90(clockwise: false)
                 }
-                .buttonStyle(.bordered)
-                .help("Rotate 90° CCW")
-
-                Button { vm.rotate90(clockwise: true) } label: {
-                    Image(systemName: "rotate.right").frame(maxWidth: .infinity)
+                transformIconButton(id: "rotCW", icon: "rotate.right", help: "Rotate 90° CW") {
+                    vm.rotate90(clockwise: true)
                 }
-                .buttonStyle(.bordered)
-                .help("Rotate 90° CW")
-
-                Button {
+                transformIconButton(
+                    id: "flipH",
+                    icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",
+                    isActive: vm.settings.flipHorizontal,
+                    help: "Flip Horizontal"
+                ) {
                     vm.updateSettings("Flip Horizontal", coalesce: false) { $0.flipHorizontal.toggle() }
-                } label: {
-                    Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .tint(vm.settings.flipHorizontal ? .orange : nil)
-                .help("Flip Horizontal")
-
-                Button {
+                transformIconButton(
+                    id: "flipV",
+                    icon: "arrow.up.and.down.righttriangle.up.righttriangle.down",
+                    isActive: vm.settings.flipVertical,
+                    help: "Flip Vertical"
+                ) {
                     vm.updateSettings("Flip Vertical", coalesce: false) { $0.flipVertical.toggle() }
-                } label: {
-                    Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .tint(vm.settings.flipVertical ? .orange : nil)
-                .help("Flip Vertical")
             }
 
             studioSlider("Straighten", value: binding(\.straightenDegrees), range: -45...45, defaultVal: 0, format: "%+.1f°", label: "Straighten")
@@ -431,47 +673,19 @@ public struct InspectorPanelView: View {
                 }
 
                 // Quick-Add Regional Edit Buttons (defaults to THIS FRAME ONLY on movies!)
-                HStack(spacing: 6) {
-                    Button {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)], spacing: 7) {
+                    regionQuickAddButton(id: "regBlur", title: "Blur", icon: "aqi.medium", prominent: true) {
                         vm.addRegionEdit(effect: .gaussianBlur, singleFrameOnly: true)
-                    } label: {
-                        Label("Blur", systemImage: "aqi.medium")
-                            .font(.caption2.weight(.semibold))
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.cyan)
-                    .controlSize(.mini)
-
-                    Button {
+                    regionQuickAddButton(id: "regMosaic", title: "Mosaic", icon: "checkerboard.rectangle") {
                         vm.addRegionEdit(effect: .pixelateMosaic, singleFrameOnly: true)
-                    } label: {
-                        Label("Mosaic", systemImage: "checkerboard.rectangle")
-                            .font(.caption2)
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-
-                    Button {
+                    regionQuickAddButton(id: "regColor", title: "Color", icon: "slider.horizontal.3") {
                         vm.addRegionEdit(effect: .colorAdjust, singleFrameOnly: true)
-                    } label: {
-                        Label("Color", systemImage: "slider.horizontal.3")
-                            .font(.caption2)
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-
-                    Button {
+                    regionQuickAddButton(id: "regRedact", title: "Redact", icon: "rectangle.fill") {
                         vm.addRegionEdit(effect: .solidRedact, singleFrameOnly: true)
-                    } label: {
-                        Label("Redact", systemImage: "rectangle.fill")
-                            .font(.caption2)
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
                 }
 
                 if vm.settings.regionEdits.isEmpty {
@@ -501,15 +715,15 @@ public struct InspectorPanelView: View {
                     }
                 }
 
-                Picker("Effect", selection: Binding(
-                    get: { vm.settings.subjectIsolation.mode },
-                    set: { vm.applySubjectEffect($0) }
-                )) {
-                    ForEach(SubjectEffectMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                StudioDropdown(
+                    selection: Binding(
+                        get: { vm.settings.subjectIsolation.mode },
+                        set: { vm.applySubjectEffect($0) }
+                    ),
+                    options: SubjectEffectMode.allCases.map {
+                        StudioDropdownOption(title: $0.rawValue, value: $0)
                     }
-                }
-                .labelsHidden()
+                )
 
                 if vm.settings.subjectIsolation.mode == .portraitBokeh {
                     studioSlider(
@@ -540,7 +754,9 @@ public struct InspectorPanelView: View {
                 }
             }
             .padding(10)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
 
             // Text / Titles / Watermarks
             VStack(alignment: .leading, spacing: 8) {
@@ -570,7 +786,9 @@ public struct InspectorPanelView: View {
                 }
             }
             .padding(10)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
 
             // Drawing & Mosaic Censor Brush
             VStack(alignment: .leading, spacing: 8) {
@@ -587,12 +805,12 @@ public struct InspectorPanelView: View {
                     .tint(.orange)
                 }
 
-                Picker("Brush Style", selection: $vm.brushStyle) {
-                    ForEach(BrushStyle.allCases) { style in
-                        Text(style.rawValue).tag(style)
+                StudioDropdown(
+                    selection: $vm.brushStyle,
+                    options: BrushStyle.allCases.map {
+                        StudioDropdownOption(title: $0.rawValue, value: $0)
                     }
-                }
-                .labelsHidden()
+                )
 
                 if vm.mediaKind == .movie {
                     Toggle("This Frame Only (Frame #\(vm.currentFrameNumber))", isOn: $vm.brushOnlyCurrentFrame)
@@ -634,7 +852,9 @@ public struct InspectorPanelView: View {
                 }
             }
             .padding(10)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
         }
     }
 
@@ -745,19 +965,22 @@ public struct InspectorPanelView: View {
 
                 // Effect & Shape pickers
                 HStack(spacing: 6) {
-                    Picker("Effect", selection: regionBinding(
-                        id: regionID,
-                        fallback: current.effect,
-                        \.effect,
-                        commitLabel: "Change Region Effect",
-                        coalesce: false
-                    )) {
-                        ForEach(RegionEditEffect.allCases) { eff in
-                            Text(eff.rawValue).tag(eff)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.mini)
+                    StudioDropdown(
+                        selection: regionBinding(
+                            id: regionID,
+                            fallback: current.effect,
+                            \.effect,
+                            commitLabel: "Change Region Effect",
+                            coalesce: false
+                        ),
+                        options: RegionEditEffect.allCases.map {
+                            StudioDropdownOption(title: $0.rawValue, icon: $0.icon, value: $0)
+                        },
+                        height: 28,
+                        fontSize: 11.5,
+                        minPopoverWidth: 165,
+                        accent: .cyan
+                    )
 
                     Picker("Shape", selection: regionBinding(
                         id: regionID,
@@ -803,11 +1026,12 @@ public struct InspectorPanelView: View {
                             vm.commitDirectSettings("Change Region Frame Scope", coalesce: false)
                         }
                     )) {
-                        Text("This Frame Only").tag(0)
+                        Text("This Frame").tag(0)
                         Text("Range").tag(1)
-                        Text("All Frames").tag(2)
+                        Text("All").tag(2)
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                     .controlSize(.mini)
 
                     if case .singleFrame = current.scope {
@@ -979,13 +1203,15 @@ public struct InspectorPanelView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Picker("Font", selection: textOverlayBinding(id: overlayID, fallback: current.fontName, \.fontName, commitLabel: "Change Text Font")) {
-                        ForEach(["Helvetica Neue", "Avenir Next", "Georgia", "Futura", "Menlo", "Didot"], id: \.self) { font in
-                            Text(font).tag(font)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.mini)
+                    StudioDropdown(
+                        selection: textOverlayBinding(id: overlayID, fallback: current.fontName, \.fontName, commitLabel: "Change Text Font"),
+                        options: ["Helvetica Neue", "Avenir Next", "Georgia", "Futura", "Menlo", "Didot"].map {
+                            StudioDropdownOption(title: $0, value: $0)
+                        },
+                        height: 28,
+                        fontSize: 11.5,
+                        minPopoverWidth: 170
+                    )
 
                     ColorPicker("", selection: Binding(
                         get: {
@@ -1170,7 +1396,9 @@ public struct InspectorPanelView: View {
                 }
             }
             .padding(10)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
         }
     }
 
@@ -1208,7 +1436,9 @@ public struct InspectorPanelView: View {
                     if let sh = meta.shutterSpeed { infoRow("Shutter", sh) }
                 }
                 .padding(10)
-                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
             }
 
             Divider().opacity(0.4)
@@ -1255,15 +1485,106 @@ public struct InspectorPanelView: View {
 
     // MARK: - Reusable Studio Components
 
+    private func transformIconButton(
+        id: String,
+        icon: String,
+        isActive: Bool = false,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredControlID == id && !isActive
+        return Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(isActive ? Color.orange : (hovered ? Color.primary : Color.primary.opacity(0.84)))
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background(
+                    isActive
+                        ? Color.orange.opacity(0.18)
+                        : Color.white.opacity(hovered ? 0.11 : 0.055),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(
+                            isActive
+                                ? Color.orange.opacity(0.65)
+                                : Color.white.opacity(hovered ? 0.20 : 0.10),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredControlID = hovering ? id : (hoveredControlID == id ? nil : hoveredControlID)
+            }
+        }
+        .help(help)
+    }
+
+    private func regionQuickAddButton(
+        id: String,
+        title: String,
+        icon: String,
+        prominent: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let hovered = hoveredControlID == id
+        return Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(prominent ? Color.black.opacity(0.9) : (hovered ? Color.primary : Color.primary.opacity(0.86)))
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background(
+                    prominent
+                        ? Color.cyan.opacity(hovered ? 1.0 : 0.88)
+                        : Color.white.opacity(hovered ? 0.11 : 0.055),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(
+                            prominent
+                                ? Color.white.opacity(hovered ? 0.28 : 0.14)
+                                : Color.white.opacity(hovered ? 0.20 : 0.10),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+        .onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                hoveredControlID = hovering ? id : (hoveredControlID == id ? nil : hoveredControlID)
+            }
+        }
+    }
+
     private func sectionHeader(_ title: String, onReset: @escaping () -> Void) -> some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(title)
                 .font(.subheadline.weight(.bold))
-            Spacer()
-            Button("Reset") { onReset() }
-                .buttonStyle(.plain)
-                .font(.caption2)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button(action: onReset) {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text("Reset")
+                        .font(.caption2.weight(.medium))
+                }
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Color.white.opacity(0.05), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            }
+            .buttonStyle(InspectorPressButtonStyle(reduceMotion: reduceMotion))
+            .fixedSize()
         }
     }
 
@@ -1321,6 +1642,18 @@ public struct InspectorPanelView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
+    }
+}
+
+// MARK: - Tactile Press Button Style
+
+private struct InspectorPressButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 

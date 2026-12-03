@@ -109,11 +109,15 @@ public struct ColorWheelControl: View {
             .frame(maxWidth: 84)
 
             // Luminance trim wheel
-            Slider(value: $offset.luminance, in: -0.6...0.6) { editing in
-                if !editing { onCommit() }
-            }
-            .controlSize(.mini)
-            .tint(.orange)
+            StudioSlider(
+                value: $offset.luminance,
+                in: -0.6...0.6,
+                defaultValue: 0,
+                compact: true,
+                onEditingChanged: { editing in
+                    if !editing { onCommit() }
+                }
+            )
         }
         .padding(6)
         .frame(maxWidth: .infinity)

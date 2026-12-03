@@ -306,7 +306,7 @@ public struct VideoTimelineView: View {
                         Text("Start \(StudioViewModel.formatTimecode(seg.trimStart))")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
-                        Slider(
+                        StudioSlider(
                             value: Binding(
                                 get: {
                                     vm.settings.timeline.segments.first(where: { $0.id == segID })?.trimStart ?? seg.trimStart
@@ -317,19 +317,20 @@ public struct VideoTimelineView: View {
                                     vm.settings.timeline.segments[i].trimStart = min(maxStart, max(0, newVal))
                                 }
                             ),
-                            in: 0...max(0.1, segMaxDuration - 0.1)
-                        ) { editing in
-                            if !editing { vm.commitDirectSettings("Trim Segment Start", coalesce: false) }
-                        }
+                            in: 0...max(0.1, segMaxDuration - 0.1),
+                            compact: true,
+                            onEditingChanged: { editing in
+                                if !editing { vm.commitDirectSettings("Trim Segment Start", coalesce: false) }
+                            }
+                        )
                         .frame(width: 110)
-                        .controlSize(.mini)
                     }
 
                     HStack(spacing: 6) {
                         Text("End \(StudioViewModel.formatTimecode(seg.trimEnd))")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
-                        Slider(
+                        StudioSlider(
                             value: Binding(
                                 get: {
                                     vm.settings.timeline.segments.first(where: { $0.id == segID })?.trimEnd ?? seg.trimEnd
@@ -340,19 +341,20 @@ public struct VideoTimelineView: View {
                                     vm.settings.timeline.segments[i].trimEnd = max(minEnd, min(segMaxDuration, newVal))
                                 }
                             ),
-                            in: 0.1...max(0.2, segMaxDuration)
-                        ) { editing in
-                            if !editing { vm.commitDirectSettings("Trim Segment End", coalesce: false) }
-                        }
+                            in: 0.1...max(0.2, segMaxDuration),
+                            compact: true,
+                            onEditingChanged: { editing in
+                                if !editing { vm.commitDirectSettings("Trim Segment End", coalesce: false) }
+                            }
+                        )
                         .frame(width: 110)
-                        .controlSize(.mini)
                     }
 
                     HStack(spacing: 6) {
                         Text("Speed \(String(format: "%.2g×", seg.speed))")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
-                        Slider(
+                        StudioSlider(
                             value: Binding(
                                 get: {
                                     vm.settings.timeline.segments.first(where: { $0.id == segID })?.speed ?? seg.speed
@@ -363,12 +365,14 @@ public struct VideoTimelineView: View {
                                 }
                             ),
                             in: 0.25...4.0,
-                            step: 0.25
-                        ) { editing in
-                            if !editing { vm.commitDirectSettings("Retime Speed", coalesce: false) }
-                        }
+                            step: 0.25,
+                            defaultValue: 1.0,
+                            compact: true,
+                            onEditingChanged: { editing in
+                                if !editing { vm.commitDirectSettings("Retime Speed", coalesce: false) }
+                            }
+                        )
                         .frame(width: 90)
-                        .controlSize(.mini)
                     }
 
                     Spacer()

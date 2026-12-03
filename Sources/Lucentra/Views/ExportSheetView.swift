@@ -360,8 +360,7 @@ public struct ExportSheetView: View {
                     .padding(.vertical, 2)
                     .background(Color.orange.opacity(0.14), in: Capsule())
             }
-            Slider(value: $vm.photoExportOptions.quality, in: 0.2...1.0)
-                .tint(.orange)
+            StudioSlider(value: $vm.photoExportOptions.quality, in: 0.2...1.0, defaultValue: 0.92)
             HStack {
                 Text("Smaller file")
                     .font(.system(size: 10))
@@ -530,8 +529,7 @@ public struct ExportSheetView: View {
                                 .padding(.vertical, 2)
                                 .background(Color.orange.opacity(0.14), in: Capsule())
                         }
-                        Slider(value: $vm.videoExportOptions.quality, in: 0.25...1.0)
-                            .tint(.orange)
+                        StudioSlider(value: $vm.videoExportOptions.quality, in: 0.25...1.0, defaultValue: 0.85)
                     }
 
                     Toggle("Include Edited Audio Mix", isOn: $vm.videoExportOptions.includeAudio)

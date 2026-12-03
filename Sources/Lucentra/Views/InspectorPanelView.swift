@@ -839,8 +839,7 @@ public struct InspectorPanelView: View {
                     Text("Size")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Slider(value: $vm.brushWidthRatio, in: 0.004...0.05)
-                        .controlSize(.mini)
+                    StudioSlider(value: $vm.brushWidthRatio, in: 0.004...0.05, compact: true)
                 }
 
                 if !vm.settings.drawingStrokes.isEmpty {
@@ -1236,13 +1235,14 @@ public struct InspectorPanelView: View {
                 HStack {
                     Text("Size \(Int(current.fontSize))")
                         .font(.caption2).foregroundStyle(.secondary)
-                    Slider(
+                    StudioSlider(
                         value: textOverlayBinding(id: overlayID, fallback: current.fontSize, \.fontSize),
-                        in: 18...160
-                    ) { editing in
-                        if !editing { vm.commitDirectSettings("Resize Text") }
-                    }
-                    .controlSize(.mini)
+                        in: 18...160,
+                        compact: true,
+                        onEditingChanged: { editing in
+                            if !editing { vm.commitDirectSettings("Resize Text") }
+                        }
+                    )
                 }
 
                 HStack(spacing: 10) {
@@ -1613,28 +1613,20 @@ public struct InspectorPanelView: View {
         multiplier: Double = 1.0,
         label: String
     ) -> some View {
-        VStack(spacing: 3) {
-            HStack {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .onTapGesture(count: 2) {
-                        value.wrappedValue = defaultVal
-                        vm.commitDirectSettings("Reset \(label)", coalesce: false)
-                    }
-                Spacer()
-                Text(String(format: format, value.wrappedValue * multiplier))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(abs(value.wrappedValue - defaultVal) > 0.005 ? Color.orange : Color.secondary)
+        StudioLabeledSlider(
+            title: title,
+            value: value,
+            range: range,
+            defaultValue: defaultVal,
+            format: format,
+            multiplier: multiplier,
+            onReset: {
+                vm.commitDirectSettings("Reset \(label)", coalesce: false)
+            },
+            onCommit: {
+                vm.commitDirectSettings("Adjust \(label)")
             }
-            Slider(value: value, in: range) { editing in
-                if !editing {
-                    vm.commitDirectSettings("Adjust \(label)")
-                }
-            }
-            .controlSize(.small)
-            .tint(.orange)
-        }
+        )
     }
 
     private func infoRow(_ key: String, _ value: String) -> some View {

@@ -671,28 +671,13 @@ public struct StudioWorkspaceView: View {
     }
 
     private func welcomeCard(title: String, subtitle: String, icon: String, accent: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(accent.opacity(0.35), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
+        WelcomeActionCard(
+            title: title,
+            subtitle: subtitle,
+            icon: icon,
+            accent: accent,
+            action: action
+        )
     }
 
     private func featureBadge(_ text: String, icon: String) -> some View {
@@ -732,5 +717,214 @@ private struct ToolRailPressButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1.0)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Interactive Welcome Action Card
+
+private struct WelcomeActionCard: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let accent: Color
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered: Bool = false
+    @State private var hoverLocation: CGPoint? = nil
+    @State private var shimmerProgress: CGFloat = -1.2
+
+    private let cardShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 11) {
+                cardHeader
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isHovered ? Color.primary : Color.primary.opacity(0.92))
+
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(isHovered ? Color.primary.opacity(0.72) : Color.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+            .background(cardBackground)
+            .overlay(shimmerOverlay)
+            .overlay(cardBorder)
+            .clipShape(cardShape)
+            .contentShape(cardShape)
+            .shadow(
+                color: isHovered ? accent.opacity(0.24) : Color.black.opacity(0.22),
+                radius: isHovered ? 20 : 8,
+                x: 0,
+                y: isHovered ? 9 : 4
+            )
+            .scaleEffect(isHovered && !reduceMotion ? 1.018 : 1.0)
+            .offset(y: isHovered && !reduceMotion ? -2.5 : 0)
+            .animation(hoverAnimation, value: isHovered)
+        }
+        .buttonStyle(WelcomeCardButtonStyle(reduceMotion: reduceMotion))
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            handleHoverPhase(phase)
+        }
+    }
+
+    private var hoverAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)
+    }
+
+    private var cardHeader: some View {
+        let badgeShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let badgeFill: Color = accent.opacity(isHovered ? 0.22 : 0.12)
+        let badgeStroke: Color = accent.opacity(isHovered ? 0.55 : 0.24)
+        let arrowColor: Color = isHovered ? accent : Color.secondary.opacity(0.55)
+
+        return HStack(alignment: .top) {
+            ZStack {
+                badgeShape.fill(badgeFill)
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .scaleEffect(isHovered && !reduceMotion ? 1.09 : 1.0)
+                    .shadow(color: isHovered ? accent.opacity(0.55) : Color.clear, radius: 7)
+            }
+            .frame(width: 40, height: 40)
+            .overlay(badgeShape.strokeBorder(badgeStroke, lineWidth: 1))
+
+            Spacer(minLength: 8)
+
+            Image(systemName: "arrow.up.right")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(arrowColor)
+                .frame(width: 24, height: 24)
+                .background(
+                    Circle().fill(isHovered ? accent.opacity(0.14) : Color.white.opacity(0.04))
+                )
+                .offset(
+                    x: isHovered && !reduceMotion ? 2 : 0,
+                    y: isHovered && !reduceMotion ? -2 : 0
+                )
+        }
+    }
+
+    private var cardBackground: some View {
+        ZStack {
+            cardShape.fill(Color.white.opacity(isHovered ? 0.075 : 0.045))
+
+            cardShape.fill(
+                LinearGradient(
+                    colors: [
+                        accent.opacity(isHovered ? 0.12 : 0.03),
+                        Color.clear
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+
+            GeometryReader { geo in
+                let center = spotlightUnitPoint(in: geo.size)
+                RadialGradient(
+                    colors: [
+                        accent.opacity(isHovered ? 0.22 : 0.0),
+                        accent.opacity(isHovered ? 0.07 : 0.0),
+                        Color.clear
+                    ],
+                    center: center,
+                    startRadius: 6,
+                    endRadius: max(geo.size.width * 0.72, 160)
+                )
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var shimmerOverlay: some View {
+        if !reduceMotion {
+            GeometryReader { geo in
+                LinearGradient(
+                    colors: [
+                        Color.clear,
+                        Color.white.opacity(0.09),
+                        Color.clear
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .frame(width: geo.size.width * 0.55)
+                .rotationEffect(.degrees(18))
+                .offset(x: shimmerProgress * geo.size.width)
+                .allowsHitTesting(false)
+            }
+            .clipShape(cardShape)
+        }
+    }
+
+    private var cardBorder: some View {
+        let topColor: Color = isHovered ? accent.opacity(0.85) : accent.opacity(0.34)
+        let midColor: Color = isHovered ? accent.opacity(0.42) : accent.opacity(0.18)
+        let bottomColor: Color = isHovered ? Color.white.opacity(0.22) : Color.white.opacity(0.08)
+
+        return cardShape.strokeBorder(
+            LinearGradient(
+                colors: [topColor, midColor, bottomColor],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            lineWidth: isHovered ? 1.25 : 1.0
+        )
+    }
+
+    private func spotlightUnitPoint(in size: CGSize) -> UnitPoint {
+        guard let loc = hoverLocation, size.width > 0, size.height > 0 else {
+            return .topLeading
+        }
+        let x = min(max(loc.x / size.width, 0), 1)
+        let y = min(max(loc.y / size.height, 0), 1)
+        return UnitPoint(x: x, y: y)
+    }
+
+    private func handleHoverPhase(_ phase: HoverPhase) {
+        switch phase {
+        case .active(let location):
+            let wasHovered = isHovered
+            hoverLocation = location
+            if !wasHovered {
+                isHovered = true
+                if !reduceMotion {
+                    shimmerProgress = -0.85
+                    withAnimation(.easeOut(duration: 0.62)) {
+                        shimmerProgress = 1.65
+                    }
+                }
+            }
+        case .ended:
+            isHovered = false
+            hoverLocation = nil
+            shimmerProgress = -1.2
+        }
+    }
+}
+
+private struct WelcomeCardButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        return configuration.label
+            .scaleEffect(pressed && !reduceMotion ? 0.975 : 1.0)
+            .brightness(pressed ? -0.04 : 0.0)
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.72),
+                value: pressed
+            )
     }
 }

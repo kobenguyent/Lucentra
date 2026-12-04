@@ -84,17 +84,100 @@
           </a>
         </div>
 
-        <div class="glass-card glass-interactive window-frame">
-          <div class="window-chrome">
-            <div class="traffic-lights" aria-hidden="true">
-              <span class="tl tl--red"></span>
-              <span class="tl tl--yellow"></span>
-              <span class="tl tl--green"></span>
+        <!-- INTERACTIVE HERO PLAYGROUND: LIVE 16-BIT DISPLAY P3 DARKROOM -->
+        <div class="glass-card studio-shell" id="heroDarkroom" aria-label="Interactive Lucentra Darkroom Playground">
+          <div class="studio-topbar">
+            <div class="studio-topbar-left">
+              <div class="traffic-lights" aria-hidden="true">
+                <span class="tl tl--red"></span>
+                <span class="tl tl--yellow"></span>
+                <span class="tl tl--green"></span>
+              </div>
+              <span class="studio-app-label">
+                <img src="images/app-icon.png" alt="" width="18" height="18" />
+                <span>Lucentra Darkroom</span>
+              </span>
+              <span class="window-chrome-center font-mono" style="font-size: 0.72rem; color: var(--ink-3);">Alpine_Sunset.dng · Display P3</span>
             </div>
-            <span class="window-chrome-center font-mono">Lucentra Studio · 16-bit Display P3 Darkroom</span>
-            <span class="font-mono eyebrow--amber">Metal 3</span>
+
+            <div class="studio-pill-group">
+              <button type="button" class="studio-mini-btn is-active" id="drCompareBtn" aria-pressed="true">Split Compare</button>
+              <button type="button" class="studio-mini-btn" id="drAutoBtn">Auto Enhance</button>
+              <button type="button" class="studio-mini-btn" id="drResetBtn">Reset</button>
+              <span class="font-mono eyebrow--amber" style="font-size: 0.72rem; margin-left: 4px;">Metal 3</span>
+            </div>
           </div>
-          <img src="images/hero-studio.jpg" alt="Lucentra Studio native macOS darkroom workspace" class="window-media" />
+
+          <div class="darkroom-body">
+            <!-- Interactive Split-Wipe Photo Canvas -->
+            <div class="darkroom-stage">
+              <div class="compare-viewport" id="drViewport" role="slider" aria-label="Before and after split comparison position" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" tabindex="0">
+                <img src="images/hero-studio.jpg" alt="Original ungraded RAW landscape" class="compare-layer compare-layer--raw" />
+                <img src="images/hero-studio.jpg" alt="Live graded Display P3 landscape" class="compare-layer compare-layer--graded" id="drGradedImg" />
+                <span class="compare-badge compare-badge--left font-mono" id="drLeftBadge">RAW Original</span>
+                <span class="compare-badge compare-badge--right font-mono" id="drRightBadge">Live Grade · P3</span>
+                <div class="compare-divider" id="drDivider">
+                  <div class="compare-handle" aria-hidden="true">↔</div>
+                </div>
+                <span class="compare-hint font-mono">Drag to compare · Try sliders or looks →</span>
+              </div>
+            </div>
+
+            <!-- Compact Live Inspector -->
+            <aside class="darkroom-inspector" aria-label="Live Color Grading Controls">
+              <div>
+                <div class="inspector-section-label font-mono">
+                  <span>RGB + Luma Scope</span>
+                  <span id="drLookLabel" style="color: var(--amber-bright);">Golden P3</span>
+                </div>
+                <div class="histogram-box" id="drHistogram" aria-hidden="true"></div>
+              </div>
+
+              <div class="slider-list">
+                <label class="slider-row">
+                  <span class="slider-meta">
+                    <span>Exposure</span>
+                    <span class="slider-val font-mono" id="drExpVal">+0.25 EV</span>
+                  </span>
+                  <input type="range" class="studio-range" id="drExp" min="-0.6" max="0.8" step="0.05" value="0.25" />
+                </label>
+
+                <label class="slider-row">
+                  <span class="slider-meta">
+                    <span>Contrast</span>
+                    <span class="slider-val font-mono" id="drConVal">+22</span>
+                  </span>
+                  <input type="range" class="studio-range" id="drCon" min="-30" max="50" step="1" value="22" />
+                </label>
+
+                <label class="slider-row">
+                  <span class="slider-meta">
+                    <span>Warmth</span>
+                    <span class="slider-val font-mono" id="drWarmVal">+18</span>
+                  </span>
+                  <input type="range" class="studio-range" id="drWarm" min="-35" max="45" step="1" value="18" />
+                </label>
+
+                <label class="slider-row">
+                  <span class="slider-meta">
+                    <span>Saturation</span>
+                    <span class="slider-val font-mono" id="drSatVal">+24</span>
+                  </span>
+                  <input type="range" class="studio-range" id="drSat" min="-100" max="60" step="1" value="24" />
+                </label>
+              </div>
+
+              <div>
+                <div class="inspector-section-label font-mono"><span>Cinema Looks</span></div>
+                <div class="preset-grid">
+                  <button type="button" class="studio-mini-btn is-active" data-dr-preset="golden">Golden P3</button>
+                  <button type="button" class="studio-mini-btn" data-dr-preset="cinema">Teal &amp; Amber</button>
+                  <button type="button" class="studio-mini-btn" data-dr-preset="film">Analog Film</button>
+                  <button type="button" class="studio-mini-btn" data-dr-preset="noir">Noir B&amp;W</button>
+                </div>
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
     </section>
@@ -206,10 +289,154 @@
           </div>
         </div>
 
-        <!-- Workflow 4: 4K Movie Cut -->
+        <!-- Workflow 4: 4K Movie Cut (INTERACTIVE TIMELINE & EXPORT STUDIO) -->
         <div id="wf-video" class="wf-panel hidden" role="tabpanel">
-          <div class="glass-card glass-interactive wf-media-card">
-            <img src="images/timeline-and-export.svg" alt="Non-linear 4K movie timeline with audio waveforms and ProRes export studio" loading="lazy" />
+          <div class="nle-layout" id="nleStudio" aria-label="Interactive Non-Linear Movie Timeline and Export Studio">
+            <!-- Left: Live Cinema Player & Timeline -->
+            <div class="glass-card nle-panel">
+              <div class="studio-topbar">
+                <div class="studio-topbar-left">
+                  <div class="traffic-lights" aria-hidden="true">
+                    <span class="tl tl--red"></span>
+                    <span class="tl tl--yellow"></span>
+                    <span class="tl tl--green"></span>
+                  </div>
+                  <span class="font-mono" style="font-size: 0.72rem; color: var(--ink-2);">Cinema_Reel_4K.mov · 3840 × 2160 · <span id="nleFpsReadout">24 fps</span></span>
+                </div>
+                <span class="font-mono eyebrow--amber" style="font-size: 0.72rem;" id="nleClipStatus">3 Clips · 1.0×</span>
+              </div>
+
+              <!-- Live Animated Cinema Monitor -->
+              <div class="nle-monitor" id="nleMonitor">
+                <div class="nle-monitor-scene" id="nleScene">
+                  <svg class="nle-scene-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" id="skyTop" stop-color="#132034" />
+                        <stop offset="100%" id="skyBot" stop-color="#2c3e58" />
+                      </linearGradient>
+                    </defs>
+                    <rect width="800" height="450" fill="url(#skyGrad)" />
+                    <circle id="nleSun" cx="620" cy="118" r="24" fill="#fbbf24" opacity="0.92" />
+                    <path id="nleMountainBack" d="M0 320 L170 210 L350 285 L540 175 L710 260 L800 225 L800 450 L0 450 Z" fill="#182233" />
+                    <path id="nleMountainFront" d="M0 375 L230 275 L460 350 L680 265 L800 320 L800 450 L0 450 Z" fill="#0d131f" />
+                  </svg>
+                </div>
+                <div class="nle-dip-overlay" id="nleDipOverlay"></div>
+                <span class="nle-monitor-badge font-mono" id="nleCodecBadge">ProRes 422 HQ</span>
+                <span class="nle-timecode font-mono" id="nleTimecode">00:08.00 / 00:24.00</span>
+              </div>
+
+              <!-- Transport & Edit Bar -->
+              <div class="nle-controls">
+                <div class="studio-pill-group">
+                  <button type="button" class="btn-amber btn-sm" id="nlePlayBtn" style="padding: 5px 14px; font-size: 0.74rem;">▶ Play</button>
+                  <button type="button" class="studio-mini-btn" id="nleSplitBtn">Split ⌘B</button>
+                  <button type="button" class="studio-mini-btn is-active" id="nleDipBtn" aria-pressed="true">Dip to Black</button>
+                </div>
+                <div class="studio-pill-group" role="group" aria-label="Clip Speed Retime">
+                  <span class="font-mono" style="font-size: 0.7rem; color: var(--ink-3);">Speed</span>
+                  <button type="button" class="studio-mini-btn" data-nle-speed="0.5">0.5×</button>
+                  <button type="button" class="studio-mini-btn is-active" data-nle-speed="1.0">1.0×</button>
+                  <button type="button" class="studio-mini-btn" data-nle-speed="2.0">2.0×</button>
+                </div>
+              </div>
+
+              <!-- Interactive Scrubbable Timeline + Waveform -->
+              <div class="nle-timeline-area">
+                <div class="nle-track-wrap" id="nleTrack" title="Click or drag to scrub timeline">
+                  <div class="nle-playhead" id="nlePlayhead"></div>
+                  <div class="nle-clips-row">
+                    <button type="button" class="nle-clip is-selected" data-nle-clip="0">
+                      <span class="nle-clip-speed font-mono" data-clip-speed-badge="0">1.0×</span>
+                      <span class="nle-clip-name">Intro Shot</span>
+                    </button>
+                    <button type="button" class="nle-clip" data-nle-clip="1">
+                      <span class="nle-clip-speed font-mono" data-clip-speed-badge="1">2.0×</span>
+                      <span class="nle-clip-name">Aerial Coast</span>
+                    </button>
+                    <button type="button" class="nle-clip" data-nle-clip="2">
+                      <span class="nle-clip-speed font-mono" data-clip-speed-badge="2">0.5×</span>
+                      <span class="nle-clip-name">Golden Finale</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="nle-waveform" id="nleWaveform" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <!-- Right: Interactive Export Studio -->
+            <div class="glass-card nle-panel export-panel">
+              <div class="export-header">
+                <div class="export-thumb font-mono" id="expThumb">MOV</div>
+                <div>
+                  <h3 class="export-title font-display">Export Studio</h3>
+                  <div class="export-meta font-mono" id="expSummary">3840 × 2160 · Display P3</div>
+                </div>
+              </div>
+
+              <div>
+                <span class="export-field-label font-mono">OUTPUT FORMAT</span>
+                <div class="export-format-row" role="tablist" aria-label="Export Output Format">
+                  <button type="button" class="export-fmt-btn is-active" data-exp-fmt="MOV">MOV</button>
+                  <button type="button" class="export-fmt-btn" data-exp-fmt="MP4">MP4</button>
+                  <button type="button" class="export-fmt-btn" data-exp-fmt="HEVC">HEVC</button>
+                  <button type="button" class="export-fmt-btn" data-exp-fmt="GIF">GIF</button>
+                  <button type="button" class="export-fmt-btn" data-exp-fmt="M4A">M4A</button>
+                </div>
+              </div>
+
+              <div class="export-box">
+                <div>
+                  <label class="export-field-label font-mono" for="expCodec">Container &amp; Codec</label>
+                  <select id="expCodec" class="export-select">
+                    <option value="prores-hq">Apple ProRes 422 HQ (.mov)</option>
+                    <option value="prores">Apple ProRes 422 (.mov)</option>
+                    <option value="h264">H.264 High Profile (.mp4)</option>
+                    <option value="hevc">H.265 HEVC 10-bit (.mp4)</option>
+                    <option value="gif">Looping Animated GIF (.gif)</option>
+                    <option value="m4a">Audio-Only AAC 256kbps (.m4a)</option>
+                  </select>
+                </div>
+
+                <div class="export-two-col">
+                  <div>
+                    <label class="export-field-label font-mono" for="expRes">Resolution</label>
+                    <select id="expRes" class="export-select">
+                      <option value="4k">4K UHD (2160p)</option>
+                      <option value="1080p">1080p Full HD</option>
+                      <option value="9x16">9:16 Vertical</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="export-field-label font-mono" for="expFps">Frame Rate</label>
+                    <select id="expFps" class="export-select">
+                      <option value="24">24 fps (Cinema)</option>
+                      <option value="30">30 fps</option>
+                      <option value="60" selected>60 fps (Smooth)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label class="slider-row">
+                  <span class="slider-meta">
+                    <span style="font-size: 0.72rem;">Master Quality</span>
+                    <span class="slider-val font-mono" id="expQualVal">95% · ~482 MB</span>
+                  </span>
+                  <input type="range" class="studio-range" id="expQual" min="50" max="100" step="1" value="95" />
+                </label>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="export-progress-wrap" aria-hidden="true">
+                  <div class="export-progress-fill" id="expProgressFill"></div>
+                </div>
+                <div class="export-status font-mono" id="expStatus" role="status" aria-live="polite"></div>
+                <button type="button" class="btn-amber btn-lg" id="expRunBtn" style="width: 100%; padding: 11px 18px; font-size: 0.85rem;">
+                  Export Master File…
+                </button>
+              </div>
+            </div>
           </div>
           <div class="steps-grid">
             <article class="glass-card step-card">

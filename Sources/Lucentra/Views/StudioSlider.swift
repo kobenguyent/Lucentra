@@ -136,7 +136,7 @@ public struct StudioSlider: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isLit)
     }
 
-    private func knobLayer(centerX: CGFloat) -> some View {
+    private var knobVisual: some View {
         let topWhite: Double = isDragging ? 1.0 : (isHoveringKnob ? 1.0 : (isHoveringTrack ? 0.94 : 0.78))
         let bottomWhite: Double = isDragging ? 0.94 : (isHoveringKnob ? 0.92 : (isHoveringTrack ? 0.83 : 0.64))
         let knobGradient = LinearGradient(
@@ -169,23 +169,35 @@ public struct StudioSlider: View {
             .shadow(color: Color.white.opacity(whiteGlowOpacity), radius: 3, x: 0, y: 0)
             .shadow(color: accentColor.opacity(warmGlowOpacity), radius: warmGlowRadius, x: 0, y: 0)
             .scaleEffect(scale)
+    }
+
+    private func knobLayer(centerX: CGFloat) -> some View {
+        knobVisual
             .frame(width: knobDiameter + 10, height: controlHeight)
             .contentShape(Circle())
             .onHover { hovering in
-                withAnimation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.78)) {
-                    isHoveringKnob = hovering
-                }
-                onHoverChanged?(hovering || isHoveringTrack)
+                handleKnobHover(hovering)
             }
             .onTapGesture(count: 2) {
-                guard let defaultValue else { return }
-                value = clampAndSnap(defaultValue)
-                onEditingChanged(false)
+                handleKnobReset()
             }
             .position(x: centerX, y: controlHeight * 0.5)
             .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.8), value: isHoveringKnob)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHoveringTrack)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isDragging)
+    }
+
+    private func handleKnobHover(_ hovering: Bool) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.78)) {
+            isHoveringKnob = hovering
+        }
+        onHoverChanged?(hovering || isHoveringTrack)
+    }
+
+    private func handleKnobReset() {
+        guard let defaultValue else { return }
+        value = clampAndSnap(defaultValue)
+        onEditingChanged(false)
     }
 
     private func updateValue(for locationX: CGFloat, usableWidth: CGFloat) {
@@ -243,10 +255,10 @@ public struct StudioLabeledSlider: View {
     }
 
     public var body: some View {
-        let labelColor: Color = isRowHovered ? .primary.opacity(0.92) : .secondary
+        let labelColor: Color = isRowHovered ? Color.primary.opacity(0.92) : Color.secondary
         let valueColor: Color = isModified
-            ? .orange
-            : (isRowHovered ? .primary.opacity(0.75) : .secondary)
+            ? Color.orange
+            : (isRowHovered ? Color.primary.opacity(0.75) : Color.secondary)
 
         VStack(spacing: 4) {
             HStack {

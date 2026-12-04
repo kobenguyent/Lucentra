@@ -256,7 +256,7 @@ public struct UpdateCenterView: View {
             ScrollView {
                 Text(candidate.releaseNotes)
                     .font(.system(size: 11.5))
-                    .foregroundStyle(.primary.opacity(0.88))
+                    .foregroundStyle(Color.primary.opacity(0.88))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
@@ -525,6 +525,7 @@ public struct UpdateCenterView: View {
         let borderColor: Color = isRepoFieldFocused
             ? Color.orange.opacity(0.65)
             : Color.white.opacity(0.11)
+        let iconColor: Color = isRepoFieldFocused ? Color.orange : Color.secondary
 
         return HStack(spacing: 10) {
             Text("GitHub Repo")
@@ -535,7 +536,7 @@ public struct UpdateCenterView: View {
             HStack(spacing: 6) {
                 Image(systemName: "link")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(isRepoFieldFocused ? .orange : .secondary)
+                    .foregroundStyle(iconColor)
 
                 TextField("owner/repo", text: $updater.githubRepo)
                     .textFieldStyle(.plain)
@@ -554,7 +555,7 @@ public struct UpdateCenterView: View {
         HStack(spacing: 12) {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.9))
+                .foregroundStyle(Color.primary.opacity(0.9))
             Spacer(minLength: 8)
             Toggle("", isOn: isOn)
                 .labelsHidden()
@@ -682,9 +683,12 @@ public struct UpdateCenterView: View {
     ) -> some View {
         let hovered = hoveredID == id
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        let fg: Color = tint != nil
-            ? (hovered ? tint! : tint!.opacity(0.9))
-            : (hovered ? .primary : .primary.opacity(0.86))
+        let fg: Color
+        if let tint {
+            fg = hovered ? tint : tint.opacity(0.9)
+        } else {
+            fg = hovered ? Color.primary : Color.primary.opacity(0.86)
+        }
         let bg: Color = (tint ?? Color.white).opacity(
             hovered ? (tint == nil ? 0.13 : 0.20) : (tint == nil ? 0.065 : 0.12)
         )

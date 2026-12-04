@@ -126,4 +126,58 @@ final class AutoUpdateTests: XCTestCase {
         XCTAssertTrue(script.contains("xattr -cr \"$TARGET_APP\""))
         XCTAssertTrue(script.contains("open -n \"$TARGET_APP\""))
     }
+
+    func testReleaseNotesFormatterCleansGitHubReleaseMarkdown() {
+        let raw = """
+        # Lucentra Studio v1.3.0
+
+        ## What's Changed
+
+        ### ✨ New Features
+        - feat: enhance UI of Studio slider and update center view (11bc566)
+        - feat(export): add **ProRes 4444** preset with `alpha` support (a1b2c3d)
+
+        ### 🐛 Bug Fixes
+        - fix(ui): resolve [inspector](https://example.com) flicker on dark mode (9f8e7d6)
+
+        ## Downloads (macOS 14+ Universal — Apple Silicon & Intel)
+
+        - **`Lucentra-v1.3.0-macos-universal.dmg`** — Drag-and-drop installer.
+
+        ### SHA-256 Checksums
+        ```text
+        deadbeef  Lucentra-v1.3.0-macos-universal.zip
+        ```
+        """
+
+        let sections = ReleaseNotesFormatter.parse(raw)
+        XCTAssertEqual(sections, [
+            ReleaseNoteSection(
+                title: "New Features",
+                items: [
+                    "Enhance UI of Studio slider and update center view",
+                    "Add ProRes 4444 preset with alpha support"
+                ]
+            ),
+            ReleaseNoteSection(
+                title: "Bug Fixes",
+                items: [
+                    "Resolve inspector flicker on dark mode"
+                ]
+            )
+        ])
+
+        let plain = ReleaseNotesFormatter.formatPlainText(raw)
+        XCTAssertFalse(plain.contains("#"))
+        XCTAssertFalse(plain.contains("11bc566"))
+        XCTAssertFalse(plain.contains("Downloads"))
+        XCTAssertTrue(plain.contains("New Features\n• Enhance UI of Studio slider and update center view"))
+    }
+
+    func testReleaseNotesFormatterFallbackWhenEmpty() {
+        let sections = ReleaseNotesFormatter.parse("   \n## Downloads\n- file.zip")
+        XCTAssertEqual(sections, [
+            ReleaseNoteSection(title: nil, items: ["Bug fixes and performance improvements."])
+        ])
+    }
 }

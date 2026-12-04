@@ -219,7 +219,6 @@ public struct UpdateCenterView: View {
 
     private func availableCard(_ candidate: ReleaseUpdateCandidate) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let notesShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -253,17 +252,7 @@ public struct UpdateCenterView: View {
                 }
             }
 
-            ScrollView {
-                Text(candidate.releaseNotes)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Color.primary.opacity(0.88))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-            .frame(height: 108)
-            .padding(10)
-            .background(Color.black.opacity(0.32), in: notesShape)
-            .overlay(notesShape.strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+            releaseNotesBox(candidate.releaseNotes)
 
             HStack(spacing: 10) {
                 prominentActionButton(
@@ -288,6 +277,54 @@ public struct UpdateCenterView: View {
         .padding(14)
         .background(Color.orange.opacity(0.08), in: shape)
         .overlay(shape.strokeBorder(Color.orange.opacity(0.28), lineWidth: 1))
+    }
+
+    private func releaseNotesBox(_ rawNotes: String) -> some View {
+        let sections = ReleaseNotesFormatter.parse(rawNotes)
+        let notesShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("WHAT'S CHANGED")
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(Color.secondary)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                        releaseNoteSectionView(section)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+            }
+            .frame(height: 92)
+        }
+        .padding(11)
+        .background(Color.black.opacity(0.32), in: notesShape)
+        .overlay(notesShape.strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
+    private func releaseNoteSectionView(_ section: ReleaseNoteSection) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let title = section.title {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(0.95))
+            }
+
+            ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text("•")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Color.orange.opacity(0.85))
+                    Text(item)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.primary.opacity(0.86))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 
     private func downloadingCard(

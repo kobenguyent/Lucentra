@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "Lucentra",
+  "project_id": "723817b6-c957-4824-b440-1ac822e77d7d"
+}

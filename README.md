@@ -13,9 +13,10 @@ Built with **SwiftUI**, **CoreImage**, **AVFoundation**, and **Apple Vision** �
 [![Metal GPU](https://img.shields.io/badge/Metal-Accelerated-F59E0B?style=for-the-badge&logo=apple&logoColor=111318)](#architecture)
 [![CI](https://github.com/kobenguyent/Lucentra/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/kobenguyent/Lucentra/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/kobenguyent/Lucentra?style=for-the-badge&color=F59E0B)](https://github.com/kobenguyent/Lucentra/releases/latest)
+[![Docs](https://img.shields.io/badge/Docs-Liquid_Glass-38BDF8?style=for-the-badge&logo=githubpages&logoColor=0B0D12)](https://kobenguyent.github.io/Lucentra/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
-[Features](#studio-editing-suite) · [Showcase](#visual-showcase) · [Formats](#supported-formats) · [Installation](#installation) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture) · [Auto-Update](#in-app-auto-update)
+[Documentation](https://kobenguyent.github.io/Lucentra/) · [Features](#studio-editing-suite) · [Showcase](#visual-showcase) · [Formats](#supported-formats) · [Installation](#installation) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture) · [Auto-Update](#in-app-auto-update)
 
 <br />
 

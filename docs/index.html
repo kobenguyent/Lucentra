@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lucentra Studio — Native macOS Metal Darkroom</title>
+  <meta name="description" content="Native, Metal-accelerated macOS darkroom for non-destructive RAW photo grading, 3D LUTs, Apple Vision AI subject bokeh, and multi-clip 4K ProRes movie editing." />
+  <meta property="og:title" content="Lucentra Studio — Native macOS Metal Darkroom" />
+  <meta property="og:description" content="Grade Camera RAW photos, isolate subjects with Apple Vision AI, and cut 4K ProRes movies — pure Metal, zero Electron." />
+  <meta property="og:image" content="images/hero-studio.jpg" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/png" href="images/app-icon.png" />
+  <link rel="stylesheet" href="styles/liquid-glass.css" />
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <!-- Ambient Studio Light Orbs for Liquid Glass Optical Refraction -->
+  <div class="ambient-mesh" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <!-- Floating Apple Liquid Glass Pill Navbar -->
+  <header class="site-header">
+    <div class="container">
+      <nav class="glass-nav nav-pill" aria-label="Primary Navigation">
+        <a href="#top" class="nav-brand">
+          <img src="images/app-icon.png" alt="Lucentra Studio icon" width="32" height="32" class="nav-brand-icon" />
+          <span class="nav-brand-name">Lucentra</span>
+          <span class="version-badge font-mono" data-release-tag>v1.3.1</span>
+        </a>
+
+        <div class="nav-links">
+          <a href="#workflows" class="nav-link">Workflows</a>
+          <a href="#gallery" class="nav-link">Features</a>
+          <a href="#install" class="nav-link">Get Started</a>
+          <a href="#reference" class="nav-link">Specs</a>
+        </div>
+
+        <div class="nav-actions">
+          <button id="openSearchBtn" type="button" class="btn-glass btn-sm" aria-label="Search documentation">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span class="search-key font-mono">⌘K</span>
+          </button>
+
+          <button id="themeToggle" type="button" class="btn-glass btn-icon" title="Switch Dark / Light Liquid Glass" aria-label="Toggle Dark or Light Glass Theme">
+            <span id="themeIcon" aria-hidden="true">☀️</span>
+          </button>
+
+          <a href="#install" class="btn-amber btn-sm">Download</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- CHAPTER 1: APPLE-STYLE HERO -->
+    <section id="top" class="hero">
+      <div class="container">
+        <p class="glass-card hero-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>macOS 14+ Universal · Apple Silicon &amp; Intel · Metal GPU</span>
+        </p>
+
+        <h1 class="hero-title">
+          Your macOS Darkroom.<br />
+          <span class="hero-gradient">Pure Metal. Zero friction.</span>
+        </h1>
+
+        <p class="hero-lead">
+          Grade Camera RAW photos, isolate subjects with Apple Vision AI, and cut 4K ProRes movies — all in one fast, native SwiftUI studio.
+        </p>
+
+        <div class="hero-cta-row">
+          <a href="#install" class="btn-amber btn-lg">
+            <span>Download Lucentra .dmg</span>
+            <span aria-hidden="true">↓</span>
+          </a>
+          <a href="#workflows" class="btn-glass btn-lg">
+            <span>See the Workflows</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <div class="glass-card glass-interactive window-frame">
+          <div class="window-chrome">
+            <div class="traffic-lights" aria-hidden="true">
+              <span class="tl tl--red"></span>
+              <span class="tl tl--yellow"></span>
+              <span class="tl tl--green"></span>
+            </div>
+            <span class="window-chrome-center font-mono">Lucentra Studio · 16-bit Display P3 Darkroom</span>
+            <span class="font-mono eyebrow--amber">Metal 3</span>
+          </div>
+          <img src="images/hero-studio.jpg" alt="Lucentra Studio native macOS darkroom workspace" class="window-media" />
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 2: FOUR VISUAL WORKFLOWS -->
+    <section id="workflows" class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow eyebrow--amber">Visual Workflows</p>
+          <h2 class="section-title">Four ways you create.</h2>
+          <p class="section-subtitle">
+            Pick a workflow to see how Lucentra takes you from raw capture to finished master in four effortless steps.
+          </p>
+        </div>
+
+        <div class="segmented-wrap">
+          <div class="segmented-track" role="tablist" aria-label="Lucentra Studio Workflows">
+            <button type="button" class="segmented-btn is-active" data-wf="raw" role="tab" aria-selected="true" aria-controls="wf-raw">RAW Photo Grade</button>
+            <button type="button" class="segmented-btn" data-wf="color" role="tab" aria-selected="false" aria-controls="wf-color">Cinema LUTs</button>
+            <button type="button" class="segmented-btn" data-wf="bokeh" role="tab" aria-selected="false" aria-controls="wf-bokeh">AI Portrait Bokeh</button>
+            <button type="button" class="segmented-btn" data-wf="video" role="tab" aria-selected="false" aria-controls="wf-video">4K Movie Cut</button>
+          </div>
+        </div>
+
+        <!-- Workflow 1: RAW Photo Grade -->
+        <div id="wf-raw" class="wf-panel" role="tabpanel">
+          <div class="glass-card glass-interactive wf-media-card">
+            <img src="images/before-after-raw.jpg" alt="Split-screen Camera RAW before and after Display P3 color grade with live histogram" loading="lazy" />
+          </div>
+          <div class="steps-grid">
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--amber">STEP 01</div>
+              <h3 class="step-title font-display">Open Camera RAW</h3>
+              <p class="step-desc">Drop DNG, CR3, NEF, ARW, or HEIC straight onto the darkroom canvas with <code class="code-inline">⌘O</code>.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--amber">STEP 02</div>
+              <h3 class="step-title font-display">Balance Light &amp; Tone</h3>
+              <p class="step-desc">Dial EV Exposure, Highlights, Shadows, and the 5-point Catmull-Rom Spline Tone Curve.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--cyan">STEP 03</div>
+              <h3 class="step-title font-display">Split-Wipe Compare</h3>
+              <p class="step-desc">Tap <code class="code-inline">\</code> to drag a live before/after curtain while watching real-time RGB scopes.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--green">STEP 04</div>
+              <h3 class="step-title font-display">Deliver Display P3</h3>
+              <p class="step-desc">Press <code class="code-inline">⇧⌘E</code> to export 16-bit Display P3 HEIC, JPEG, or lossless TIFF with GPS stripping.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Workflow 2: Cinema LUTs -->
+        <div id="wf-color" class="wf-panel hidden" role="tabpanel">
+          <div class="glass-card glass-interactive wf-media-card">
+            <img src="images/color-grading-showcase.jpg" alt="3-Way Cinema Color Wheels, .cube 3D LUTs, and live RGB histogram" loading="lazy" />
+          </div>
+          <div class="steps-grid">
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--amber">STEP 01</div>
+              <h3 class="step-title font-display">3-Way Color Wheels</h3>
+              <p class="step-desc">Shape Shadows (Lift), Midtones (Gamma), and Highlights (Gain) with tactile darkroom precision.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--amber">STEP 02</div>
+              <h3 class="step-title font-display">Import .cube 3D LUTs</h3>
+              <p class="step-desc">Choose from 16 studio film looks or load DaVinci / Premiere <code class="code-inline">.cube</code> LUTs with blend control.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--cyan">STEP 03</div>
+              <h3 class="step-title font-display">Add Halation &amp; Grain</h3>
+              <p class="step-desc">Finish the frame with procedural Analog Film Grain and cinema highlight Halation / Bloom.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--green">STEP 04</div>
+              <h3 class="step-title font-display">Copy Grade Across Set</h3>
+              <p class="step-desc">Hit <code class="code-inline">⌥⌘C</code> / <code class="code-inline">⌥⌘V</code> to paste your entire color grade across a whole shoot.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Workflow 3: AI Portrait Bokeh -->
+        <div id="wf-bokeh" class="wf-panel hidden" role="tabpanel">
+          <div class="glass-card glass-interactive wf-media-card">
+            <img src="images/ai-subject-bokeh.jpg" alt="Apple Vision AI Subject Isolation and DSLR Portrait Bokeh showcase" loading="lazy" />
+          </div>
+          <div class="steps-grid">
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--cyan">STEP 01</div>
+              <h3 class="step-title font-display">Open Any Portrait</h3>
+              <p class="step-desc">Works on any photo — no iPhone Portrait depth map required, powered on-device by Apple Vision.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--cyan">STEP 02</div>
+              <h3 class="step-title font-display">One-Click AI Mask</h3>
+              <p class="step-desc">Instantly separates foreground subject from background on Apple Silicon Neural Engine.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--amber">STEP 03</div>
+              <h3 class="step-title font-display">Style the Backdrop</h3>
+              <p class="step-desc">Switch effortlessly between DSLR Bokeh, Transparent Cutout, Studio Solid, or B&amp;W Color Pop.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--green">STEP 04</div>
+              <h3 class="step-title font-display">Save Non-Destructively</h3>
+              <p class="step-desc">Save a lightweight <code class="code-inline">.lucentra</code> sidecar project to revisit or tweak your mask anytime.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Workflow 4: 4K Movie Cut -->
+        <div id="wf-video" class="wf-panel hidden" role="tabpanel">
+          <div class="glass-card glass-interactive wf-media-card">
+            <img src="images/timeline-and-export.svg" alt="Non-linear 4K movie timeline with audio waveforms and ProRes export studio" loading="lazy" />
+          </div>
+          <div class="steps-grid">
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--green">STEP 01</div>
+              <h3 class="step-title font-display">Import &amp; Scrub 4K</h3>
+              <p class="step-desc">Drop MOV, MP4, or M4V clips onto the filmstrip timeline with live audio waveforms.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--amber">STEP 02</div>
+              <h3 class="step-title font-display">Shuttle &amp; Split</h3>
+              <p class="step-desc">Use pro <code class="code-inline">J/K/L</code> shuttle keys, trim In/Out, and split clips cleanly at playhead with <code class="code-inline">⌘B</code>.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--cyan">STEP 03</div>
+              <h3 class="step-title font-display">Retime &amp; Mix Audio</h3>
+              <p class="step-desc">Adjust clip speed (<code class="code-inline">0.25×–4×</code>), add Dip-to-Black transitions, and layer background music.</p>
+            </article>
+            <article class="glass-card step-card">
+              <div class="step-num font-mono eyebrow--green">STEP 04</div>
+              <h3 class="step-title font-display">Master in ProRes</h3>
+              <p class="step-desc">Render Apple ProRes 422 / 422 HQ, H.265 HEVC, looping GIF, or Audio-Only WAV/M4A.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 3: VISUAL GALLERY BENTO -->
+    <section id="gallery" class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow eyebrow--cyan">Designed for Clarity</p>
+          <h2 class="section-title">Every tool, right where you expect it.</h2>
+          <p class="section-subtitle">
+            Explore the complete studio at a glance. Click any card to jump straight to its workflow.
+          </p>
+        </div>
+
+        <div class="gallery-grid">
+          <button type="button" data-jump-wf="raw" class="glass-card glass-interactive gallery-card">
+            <img src="images/before-after-raw.jpg" alt="Split-screen RAW grading" class="gallery-thumb" loading="lazy" />
+            <div class="gallery-copy">
+              <div class="eyebrow eyebrow--amber">Light &amp; Scopes</div>
+              <h3 class="gallery-title font-display">Split-screen RAW grading.</h3>
+              <p class="gallery-desc">Compare original Camera RAW against your live Display P3 grade with real-time clipping alerts.</p>
+            </div>
+          </button>
+
+          <button type="button" data-jump-wf="bokeh" class="glass-card glass-interactive gallery-card">
+            <img src="images/ai-subject-bokeh.jpg" alt="Apple Vision AI Subject Isolation and Bokeh" class="gallery-thumb" loading="lazy" />
+            <div class="gallery-copy">
+              <div class="eyebrow eyebrow--cyan">Apple Vision AI</div>
+              <h3 class="gallery-title font-display">DSLR bokeh in one click.</h3>
+              <p class="gallery-desc">Isolate people and objects on-device for creamy background blur, cutouts, or dramatic Color Pop.</p>
+            </div>
+          </button>
+
+          <button type="button" data-jump-wf="color" class="glass-card glass-interactive gallery-card">
+            <img src="images/color-grading-showcase.jpg" alt="3-Way Cinema Color Wheels and 3D LUTs" class="gallery-thumb" loading="lazy" />
+            <div class="gallery-copy">
+              <div class="eyebrow eyebrow--amber">Cinema Color</div>
+              <h3 class="gallery-title font-display">3-Way Wheels &amp; .cube LUTs.</h3>
+              <p class="gallery-desc">16 curated film looks plus native DaVinci Resolve &amp; Premiere 3D LUT support with blend control.</p>
+            </div>
+          </button>
+
+          <button type="button" data-jump-wf="video" class="glass-card glass-interactive gallery-card">
+            <img src="images/timeline-and-export.svg" alt="Movie Timeline and ProRes Export" class="gallery-thumb" loading="lazy" />
+            <div class="gallery-copy">
+              <div class="eyebrow eyebrow--green">Movie NLE &amp; Export</div>
+              <h3 class="gallery-title font-display">Cut 4K. Deliver ProRes.</h3>
+              <p class="gallery-desc">Multi-clip trimming, speed retiming, live waveforms, and Apple ProRes 422 HQ mastering.</p>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 4: GET STARTED & AUTO-UPDATE -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow eyebrow--amber">Get Started</p>
+          <h2 class="section-title">Ready in thirty seconds.</h2>
+          <p class="section-subtitle">
+            Download the Universal macOS app or build locally with a single command.
+          </p>
+        </div>
+
+        <div class="install-grid">
+          <!-- Card 1: Prebuilt -->
+          <div class="glass-card glass-interactive install-card">
+            <div>
+              <span class="pill-tag pill-tag--amber font-mono">Recommended</span>
+              <h3 class="install-title font-display">Download Prebuilt App</h3>
+              <p class="install-lead">Universal binary for Apple Silicon &amp; Intel Macs running macOS 14.0 Sonoma or newer.</p>
+              <ol class="install-list">
+                <li><span class="num-dot font-mono">1</span><span>Grab the latest <code class="code-inline">.dmg</code> from GitHub Releases.</span></li>
+                <li><span class="num-dot font-mono">2</span><span>Drag <code class="code-inline">Lucentra.app</code> into Applications.</span></li>
+                <li><span class="num-dot font-mono">3</span><span>Open and stay current with in-app updates.</span></li>
+              </ol>
+            </div>
+            <a href="https://github.com/kobenguyent/Lucentra/releases/latest" target="_blank" rel="noopener noreferrer" class="btn-amber btn-lg">
+              <span>Download Latest Release (<span data-release-tag>v1.3.1</span>)</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+
+          <!-- Card 2: Build Locally -->
+          <div class="glass-card glass-interactive install-card">
+            <div>
+              <span class="pill-tag pill-tag--cyan font-mono">Swift 5.9+ · Zero Developer Account</span>
+              <h3 class="install-title font-display">Build from Source</h3>
+              <p class="install-lead">Compiles, packages, ad-hoc signs, and installs natively into <code class="code-inline">/Applications</code>.</p>
+              <div class="code-box font-mono">
+                <button type="button" class="copy-btn btn-glass" data-copy="git clone https://github.com/kobenguyent/Lucentra.git&#10;cd Lucentra&#10;make install">Copy</button>
+                <pre>git clone https://github.com/kobenguyent/Lucentra.git
+cd Lucentra
+make install</pre>
+              </div>
+            </div>
+            <p class="install-note">
+              Tip: Use <code class="code-inline">make install-user</code> for <code class="code-inline">~/Applications</code> (no admin password), or <code class="code-inline">make cert</code> once to preserve macOS folder permissions across rebuilds.
+            </p>
+          </div>
+        </div>
+
+        <!-- Auto-Update Strip -->
+        <div class="glass-card update-strip">
+          <div class="update-strip-head">
+            <div>
+              <div class="eyebrow eyebrow--green" style="margin-bottom: 0;">In-App Auto-Update Workflow</div>
+              <h3 class="update-strip-title font-display">Verified by CryptoKit. Swapped atomically.</h3>
+            </div>
+            <span class="subtle-chip font-mono">SHA-256 · Automatic Rollback</span>
+          </div>
+          <div class="mini-flow-grid">
+            <div class="mini-flow-card">
+              <strong>1. Check Releases</strong>
+              <span>Compares SemVer on launch or on demand.</span>
+            </div>
+            <div class="mini-flow-card">
+              <strong>2. Plain-Text Notes</strong>
+              <span>Shows clean, human-readable highlights in-app.</span>
+            </div>
+            <div class="mini-flow-card">
+              <strong>3. SHA-256 Verify</strong>
+              <span>Validates download against SHA256SUMS.txt.</span>
+            </div>
+            <div class="mini-flow-card">
+              <strong>4. Atomic Relaunch</strong>
+              <span>Swaps bundle safely with rollback protection.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 5: QUICK REFERENCE -->
+    <section id="reference" class="section">
+      <div class="container">
+        <div class="section-head" style="margin-bottom: 28px;">
+          <p class="eyebrow eyebrow--muted">Quick Reference</p>
+          <h2 class="section-title" style="font-size: clamp(1.75rem, 3.2vw, 2.35rem);">Specs &amp; Shortcuts</h2>
+        </div>
+
+        <div class="segmented-wrap">
+          <div class="segmented-track" role="tablist" aria-label="Quick Reference Sections">
+            <button type="button" class="segmented-btn is-active" data-ref="shortcuts" role="tab" aria-selected="true" aria-controls="ref-shortcuts">Shortcuts</button>
+            <button type="button" class="segmented-btn" data-ref="formats" role="tab" aria-selected="false" aria-controls="ref-formats">Formats</button>
+            <button type="button" class="segmented-btn" data-ref="arch" role="tab" aria-selected="false" aria-controls="ref-arch">Architecture</button>
+          </div>
+        </div>
+
+        <!-- Shortcuts -->
+        <div id="ref-shortcuts" class="ref-panel glass-card" role="tabpanel">
+          <div class="shortcuts-grid">
+            <div class="shortcut-row"><span>Open Media</span><span class="kbd-group"><kbd class="kbd-cap">⌘</kbd><kbd class="kbd-cap">O</kbd></span></div>
+            <div class="shortcut-row"><span>Export Master</span><span class="kbd-group"><kbd class="kbd-cap">⇧</kbd><kbd class="kbd-cap">⌘</kbd><kbd class="kbd-cap">E</kbd></span></div>
+            <div class="shortcut-row"><span>Before / After</span><span class="kbd-group"><kbd class="kbd-cap">\</kbd></span></div>
+            <div class="shortcut-row"><span>Copy / Paste Grade</span><span class="kbd-group"><kbd class="kbd-cap">⌥</kbd><kbd class="kbd-cap">⌘</kbd><kbd class="kbd-cap">C</kbd></span></div>
+            <div class="shortcut-row"><span>Shuttle Video</span><span class="kbd-group"><kbd class="kbd-cap">J</kbd><kbd class="kbd-cap">K</kbd><kbd class="kbd-cap">L</kbd></span></div>
+            <div class="shortcut-row"><span>Split Clip</span><span class="kbd-group"><kbd class="kbd-cap">⌘</kbd><kbd class="kbd-cap">B</kbd></span></div>
+            <div class="shortcut-row"><span>Undo / Redo</span><span class="kbd-group"><kbd class="kbd-cap">⌘</kbd><kbd class="kbd-cap">Z</kbd></span></div>
+            <div class="shortcut-row"><span>Set Trim In / Out</span><span class="kbd-group"><kbd class="kbd-cap">⌘</kbd><kbd class="kbd-cap">I</kbd></span></div>
+            <div class="shortcut-row"><span>Play / Pause</span><span class="kbd-group"><kbd class="kbd-cap">Space</kbd></span></div>
+          </div>
+        </div>
+
+        <!-- Formats -->
+        <div id="ref-formats" class="ref-panel glass-card hidden" role="tabpanel">
+          <div class="formats-grid">
+            <div class="format-card">
+              <div class="eyebrow eyebrow--amber" style="margin: 0;">Photos</div>
+              <p>Import Camera RAW (DNG, CR2/CR3, NEF, ARW, RAF, ORF, RW2), HEIC, JPEG, PNG, TIFF, WebP, OpenEXR, PSD. Export in Display P3, sRGB, or Adobe RGB.</p>
+            </div>
+            <div class="format-card">
+              <div class="eyebrow eyebrow--cyan" style="margin: 0;">Movies &amp; Audio</div>
+              <p>Import MOV, MP4, M4V, MPEG, 3GP, TS. Export Apple ProRes 422 / 422 HQ, H.264, H.265 HEVC, looping Animated GIF, or Audio-Only M4A / WAV.</p>
+            </div>
+            <div class="format-card">
+              <div class="eyebrow eyebrow--green" style="margin: 0;">Projects &amp; LUTs</div>
+              <p>Non-destructive <code class="code-inline">.lucentra</code> JSON sidecar projects and standard DaVinci / Premiere <code class="code-inline">.cube</code> 3D LUTs.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Architecture -->
+        <div id="ref-arch" class="ref-panel glass-card hidden" role="tabpanel">
+          <p class="arch-lead">
+            Pure Metal/CoreImage engine (<code class="code-inline">LucentraCore</code>) decoupled from the native SwiftUI darkroom shell (<code class="code-inline">Lucentra</code>) for fast, deterministic testing.
+          </p>
+          <div class="arch-grid">
+            <div class="arch-node">
+              <div class="arch-node-label font-mono eyebrow--amber">INPUT</div>
+              <div class="arch-node-name">RAW · Movie · .cube</div>
+            </div>
+            <div class="arch-node arch-node--amber">
+              <div class="arch-node-label font-mono eyebrow--amber">CORE ENGINE</div>
+              <div class="arch-node-name">Metal · Vision · AV</div>
+            </div>
+            <div class="arch-node arch-node--cyan">
+              <div class="arch-node-label font-mono eyebrow--cyan">UI SHELL</div>
+              <div class="arch-node-name">SwiftUI Darkroom</div>
+            </div>
+            <div class="arch-node">
+              <div class="arch-node-label font-mono eyebrow--green">DELIVERY</div>
+              <div class="arch-node-name">ProRes · P3 · Updates</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Apple Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>Lucentra Studio · MIT License · Copyright © 2026</div>
+      <div class="footer-links">
+        <a href="#workflows">Workflows</a>
+        <a href="#gallery">Features</a>
+        <a href="#install">Download</a>
+        <a href="https://github.com/kobenguyent/Lucentra" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/kobenguyent/Lucentra/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Native <dialog> Cmd+K Quick Search -->
+  <dialog id="searchDialog" class="glass-nav search-dialog" aria-label="Quick Search">
+    <div class="search-head">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="searchInput" class="search-input" type="text" placeholder="Search workflows, formats, shortcuts..." autocomplete="off" />
+      <kbd class="kbd-cap" style="font-size: 0.65rem;">ESC</kbd>
+    </div>
+    <div id="searchResults" class="search-results"></div>
+  </dialog>
+
+  <script type="module" src="scripts/docs.js"></script>
+</body>
+</html>
